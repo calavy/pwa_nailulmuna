@@ -1,18 +1,20 @@
 <?php
 
 /**
- * Lokal (XAMPP): config/database.local.php → pwa_nailulmuna / root / pass kosong.
- * Hosting: config/database.local.hosting.php → u700125577_pwanailulmuna (salin ke
- * database.local.php di server, atau set env PONDOK_DB_PROFILE=hosting).
- *
- * Prioritas: getenv DB_* → database.local.php (lokal XAMPP) → default di bawah.
+ * Pengaturan database dibaca dari file .env (lihat .env.example).
+ * Mode latihan (APP_MODE=latihan) hanya memakai nilai .env dan tidak membuka
+ * database yang tertulis di config/database.local.php.
+ * Tanpa .env, cadangan lokal XAMPP: pwa_nailulmuna / root / sandi kosong,
+ * lalu config/database.local.php jika ada.
  */
-/** Default fallback — hosting; lokal XAMPP pakai config/database.local.php */
+require_once __DIR__ . '/env.php';
+pondok_load_env();
+
 $host = '127.0.0.1';
 $port = '3306';
-$dbName = 'u700125577_pwanailulmuna';
-$dbUser = 'u700125577_pwanailulmuna';
-$dbPass = 'Pwanailulmuna@1990';
+$dbName = 'pwa_nailulmuna';
+$dbUser = 'root';
+$dbPass = '';
 
 $envHost = getenv('DB_HOST');
 if ($envHost !== false && trim((string) $envHost) !== '') {
@@ -35,35 +37,41 @@ if ($envPass !== false) {
     $dbPass = (string) $envPass;
 }
 
-$localFile = __DIR__ . '/database.local.php';
-$hostingFile = __DIR__ . '/database.local.hosting.php';
-$dbProfile = strtolower(trim((string) (getenv('PONDOK_DB_PROFILE') ?: '')));
-if ($dbProfile === 'hosting' && is_file($hostingFile)) {
-    $localFile = $hostingFile;
-}
-$GLOBALS['pondok_env'] = 'production';
-if (is_file($localFile)) {
-    $local = require $localFile;
-    if (is_array($local)) {
-        if (!empty($local['environment'])) {
-            $GLOBALS['pondok_env'] = strtolower(trim((string) $local['environment']));
-        } else {
-            $GLOBALS['pondok_env'] = 'local';
-        }
-        if (!empty($local['host'])) {
-            $host = (string) $local['host'];
-        }
-        if (isset($local['port']) && (string) $local['port'] !== '') {
-            $port = (string) $local['port'];
-        }
-        if (!empty($local['dbname'])) {
-            $dbName = (string) $local['dbname'];
-        }
-        if (!empty($local['user'])) {
-            $dbUser = (string) $local['user'];
-        }
-        if (array_key_exists('pass', $local)) {
-            $dbPass = (string) $local['pass'];
+$latihanMode = pondok_is_latihan();
+$GLOBALS['pondok_env'] = $latihanMode ? 'latihan' : 'local';
+if ($latihanMode) {
+    $blockedDb = ['pwa_nailulmuna', 'u700125577_pwanailulmuna'];
+    if (in_array(strtolower($dbName), $blockedDb, true)) {
+        die('Mode latihan menolak membuka database ' . $dbName . '. Isi DB_NAME=pwa_latihan di file .env.');
+    }
+} else {
+    $localFile = __DIR__ . '/database.local.php';
+    $hostingFile = __DIR__ . '/database.local.hosting.php';
+    $dbProfile = strtolower(trim((string) (getenv('PONDOK_DB_PROFILE') ?: '')));
+    if ($dbProfile === 'hosting' && is_file($hostingFile)) {
+        $localFile = $hostingFile;
+    }
+    if (is_file($localFile)) {
+        $local = require $localFile;
+        if (is_array($local)) {
+            if (!empty($local['environment'])) {
+                $GLOBALS['pondok_env'] = strtolower(trim((string) $local['environment']));
+            }
+            if (!empty($local['host'])) {
+                $host = (string) $local['host'];
+            }
+            if (isset($local['port']) && (string) $local['port'] !== '') {
+                $port = (string) $local['port'];
+            }
+            if (!empty($local['dbname'])) {
+                $dbName = (string) $local['dbname'];
+            }
+            if (!empty($local['user'])) {
+                $dbUser = (string) $local['user'];
+            }
+            if (array_key_exists('pass', $local)) {
+                $dbPass = (string) $local['pass'];
+            }
         }
     }
 }
