@@ -62,6 +62,7 @@ function koperasi_portal_layout_begin(array $ctx): void
     </style>
 </head>
 <body>
+<?php require __DIR__ . '/partials/latihan_banner.php'; ?>
 <header class="koperasi-topbar">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
         <div class="d-flex align-items-center gap-2 min-w-0">

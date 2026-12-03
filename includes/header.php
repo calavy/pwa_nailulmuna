@@ -502,6 +502,7 @@ if (!function_exists('render_app_sidebar_nav')) {
     <?php endif; ?>
 </head>
 <body<?= isset($bodyClass) && trim((string) $bodyClass) !== '' ? ' class="' . htmlspecialchars(trim((string) $bodyClass)) . ' app-body-shell' . $bodyClassExtra . '"' : ' class="app-body-shell' . $bodyClassExtra . '"' ?>>
+<?php require __DIR__ . '/partials/latihan_banner.php'; ?>
 <div class="app-frame" id="app-frame">
     <?php if (!$hideAppSidebar): ?>
     <aside class="app-sidebar app-sidebar--desktop d-none d-lg-flex" aria-label="Menu samping">

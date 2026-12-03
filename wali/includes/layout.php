@@ -92,6 +92,7 @@ function wali_layout_head(string $title, bool $withManifest = true, ?string $nav
     <?= pondok_ui_theme_head_html(isset($GLOBALS['pdo']) && $GLOBALS['pdo'] instanceof PDO ? $GLOBALS['pdo'] : null) ?>
 </head>
 <body class="<?= htmlspecialchars($bodyClass) ?>">
+<?php require __DIR__ . '/../../includes/partials/latihan_banner.php'; ?>
     <div class="container wali-shell px-3">
     <?php if ($showLoginHero): ?>
         <?php

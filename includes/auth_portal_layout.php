@@ -374,6 +374,7 @@ function auth_portal_layout_begin(array $ctx): void
     <?= pondok_ui_theme_head_html(isset($pdo) && $pdo instanceof PDO ? $pdo : null) ?>
 </head>
 <body class="<?= htmlspecialchars($bodyClass) ?>">
+<?php require __DIR__ . '/partials/latihan_banner.php'; ?>
     <div class="auth-portal-bg<?= $isSplitClean ? ' auth-portal-bg--clean' : '' ?><?= $isCenterCard ? ' auth-portal-bg--center-card' : '' ?>" aria-hidden="true">
         <span class="auth-portal-bg__orb auth-portal-bg__orb--1"></span>
         <span class="auth-portal-bg__orb auth-portal-bg__orb--2"></span>
