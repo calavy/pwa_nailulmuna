@@ -1242,3 +1242,673 @@ function inventaris_barang_badge_kondisi(string $kondisi): string
         default => 'text-bg-secondary',
     };
 }
+
+/** @return list<string> */
+function inventaris_barang_import_kolom(): array
+{
+    return [
+        'kode_lokasi', 'kode_kategori', 'nomor_urut', 'kode_induk', 'nama', 'nama_label',
+        'lokasi', 'merk', 'asal_barang', 'penanggung_jawab', 'jumlah', 'satuan',
+        'status_barang', 'kondisi', 'kelengkapan', 'tanggal_cek', 'catatan_kekurangan',
+        'keterangan', 'aktif', 'komponen',
+    ];
+}
+
+/** @return list<list<string>> */
+function inventaris_barang_import_template_baris(): array
+{
+    return [
+        inventaris_barang_import_kolom(),
+        [
+            'LAB', 'PC', '', '', 'Komputer laboratorium', 'PC Lab',
+            'Ruang 1', 'Dell', 'pembelian', '', '1', 'unit',
+            'Tersedia', 'Baik', 'Lengkap', '2026-11-28', '', 'Contoh impor', '1',
+            'CPU|Lengkap; RAM|Lengkap',
+        ],
+    ];
+}
+
+function inventaris_barang_cocokkan_opsi(string $value, array $options, string $fallback): string
+{
+    $value = trim($value);
+    if ($value === '') {
+        return $fallback;
+    }
+    foreach ($options as $opt) {
+        if (strcasecmp($value, (string) $opt) === 0) {
+            return (string) $opt;
+        }
+    }
+
+    return $fallback;
+}
+
+function inventaris_barang_angka_impor(string $raw): string
+{
+    $raw = trim($raw);
+    if (preg_match('/^(\d+)\.0+$/', $raw, $cocok)) {
+        return $cocok[1];
+    }
+
+    return $raw;
+}
+
+function inventaris_barang_aktif_impor(string $raw): int
+{
+    $nilai = strtolower(trim($raw));
+    if (in_array($nilai, ['0', 'tidak', 'nonaktif', 'non-aktif', 'non aktif', 'false', 'no'], true)) {
+        return 0;
+    }
+
+    return 1;
+}
+
+/**
+ * @return array{ok:bool,tanggal:string}
+ */
+function inventaris_barang_tanggal_impor(string $raw): array
+{
+    $raw = trim($raw);
+    if ($raw === '') {
+        return ['ok' => true, 'tanggal' => ''];
+    }
+    if (preg_match('/^(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})$/', $raw, $m)) {
+        $tahun = (int) $m[1];
+        $bulan = (int) $m[2];
+        $hari = (int) $m[3];
+        if (checkdate($bulan, $hari, $tahun)) {
+            return ['ok' => true, 'tanggal' => sprintf('%04d-%02d-%02d', $tahun, $bulan, $hari)];
+        }
+
+        return ['ok' => false, 'tanggal' => ''];
+    }
+    if (preg_match('/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/', $raw, $m)) {
+        $hari = (int) $m[1];
+        $bulan = (int) $m[2];
+        $tahun = (int) $m[3];
+        if (checkdate($bulan, $hari, $tahun)) {
+            return ['ok' => true, 'tanggal' => sprintf('%04d-%02d-%02d', $tahun, $bulan, $hari)];
+        }
+
+        return ['ok' => false, 'tanggal' => ''];
+    }
+    if (preg_match('/^\d+(\.\d+)?$/', $raw)) {
+        $serial = (int) floor((float) $raw);
+        if ($serial >= 20000 && $serial <= 80000) {
+            $basis = new DateTimeImmutable('1899-12-30');
+            $tanggal = $basis->modify('+' . $serial . ' days');
+
+            return ['ok' => true, 'tanggal' => $tanggal->format('Y-m-d')];
+        }
+    }
+
+    return ['ok' => false, 'tanggal' => ''];
+}
+
+/**
+ * @return list<array{nama:string,status:string,catatan:?string}>|null
+ */
+function inventaris_barang_komponen_dari_teks(string $teks): ?array
+{
+    $out = [];
+    foreach (preg_split('/\s*;\s*/', $teks) ?: [] as $bagian) {
+        $bagian = trim((string) $bagian);
+        if ($bagian === '') {
+            continue;
+        }
+        $pecah = array_map(static fn(string $bagianPecah): string => trim($bagianPecah), explode('|', $bagian));
+        $nama = inventaris_barang_clip($pecah[0] ?? '', 160);
+        if ($nama === '') {
+            continue;
+        }
+        $catatan = inventaris_barang_clip(implode('|', array_slice($pecah, 2)), 255);
+        $out[] = [
+            'nama' => $nama,
+            'status' => inventaris_barang_cocokkan_opsi($pecah[1] ?? '', inventaris_barang_status_options(), 'Lengkap'),
+            'catatan' => inventaris_barang_nullable($catatan),
+        ];
+    }
+
+    return $out === [] ? null : $out;
+}
+
+function inventaris_barang_import_sel(array $row, string $kunci, string $bawaan = ''): string
+{
+    if (!array_key_exists($kunci, $row)) {
+        return $bawaan;
+    }
+
+    return trim((string) $row[$kunci]);
+}
+
+function inventaris_barang_import_ada_kolom(array $row, string ...$kunci): bool
+{
+    foreach ($kunci as $nama) {
+        if (array_key_exists($nama, $row)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/**
+ * @param list<array<string, mixed>> $rows
+ * @return list<array<string, string>>
+ */
+function inventaris_barang_import_siapkan(array $rows): array
+{
+    if (!function_exists('normalize_import_rows')) {
+        require_once __DIR__ . '/excel.php';
+    }
+    $siap = normalize_import_rows($rows);
+    $bernomor = [];
+    foreach ($siap as $i => $row) {
+        if (!is_array($row)) {
+            continue;
+        }
+        $bersih = [];
+        foreach ($row as $kunci => $nilai) {
+            $bersih[(string) $kunci] = trim((string) $nilai);
+        }
+        $bersih['_baris'] = (string) ($i + 2);
+        $bernomor[] = $bersih;
+    }
+
+    return $bernomor;
+}
+
+/**
+ * @return array{tambah:int,perbarui:int,lewati:int,alasan:list<string>}
+ */
+function inventaris_barang_import_file(PDO $pdo, string $namaFile, string $tmp): array
+{
+    if (!function_exists('parse_xlsx_rows')) {
+        require_once __DIR__ . '/excel.php';
+    }
+    $namaFile = strtolower($namaFile);
+    if (import_upload_is_xlsx($namaFile, $tmp)) {
+        $mentah = parse_xlsx_rows($tmp);
+    } elseif (str_ends_with($namaFile, '.csv')) {
+        $mentah = inventaris_barang_import_baca_csv($tmp);
+    } else {
+        throw new RuntimeException('Format harus .xlsx atau .csv.');
+    }
+
+    return inventaris_barang_import_baris($pdo, inventaris_barang_import_siapkan($mentah));
+}
+
+/**
+ * @return list<array<string, string>>
+ */
+function inventaris_barang_import_baca_csv(string $tmp): array
+{
+    $handle = fopen($tmp, 'r');
+    if ($handle === false) {
+        throw new RuntimeException('File CSV tidak bisa dibaca.');
+    }
+    $header = fgetcsv($handle);
+    if (!is_array($header)) {
+        fclose($handle);
+
+        return [];
+    }
+    if (isset($header[0])) {
+        $header[0] = preg_replace('/^\xEF\xBB\xBF/', '', (string) $header[0]) ?? (string) $header[0];
+    }
+    $rows = [];
+    while (($data = fgetcsv($handle)) !== false) {
+        if ($data === [null] || (count($data) === 1 && trim((string) ($data[0] ?? '')) === '')) {
+            continue;
+        }
+        $item = [];
+        foreach ($header as $i => $kunci) {
+            $item[(string) $kunci] = (string) ($data[$i] ?? '');
+        }
+        $rows[] = $item;
+    }
+    fclose($handle);
+
+    return $rows;
+}
+
+/**
+ * @param list<array<string, string>> $rows
+ * @return array{tambah:int,perbarui:int,lewati:int,alasan:list<string>}
+ */
+function inventaris_barang_import_baris(PDO $pdo, array $rows): array
+{
+    ensure_inventaris_barang_tables($pdo);
+    $tambah = 0;
+    $perbarui = 0;
+    $lewati = 0;
+    $alasan = [];
+    $catat = static function (string $pesan) use (&$lewati, &$alasan): void {
+        $lewati++;
+        if (count($alasan) < 8) {
+            $alasan[] = $pesan;
+        }
+    };
+
+    foreach ($rows as $row) {
+        if (!is_array($row)) {
+            continue;
+        }
+        $nomor = (string) ($row['_baris'] ?? '?');
+        $label = 'Baris ' . $nomor;
+        $nama = inventaris_barang_import_sel($row, 'nama');
+        $kodeLokasi = strtoupper(inventaris_barang_import_sel($row, 'kode_lokasi'));
+        $kodeKategori = strtoupper(inventaris_barang_import_sel($row, 'kode_kategori'));
+        if ($nama === '') {
+            $catat($label . ': nama barang kosong.');
+            continue;
+        }
+        if (!isset(inventaris_barang_lokasi_sheet($pdo)[$kodeLokasi])) {
+            $catat($label . ': kode lokasi ' . ($kodeLokasi !== '' ? $kodeLokasi : '(kosong)') . ' tidak dikenal.');
+            continue;
+        }
+        if (!isset(inventaris_barang_kategori_sheet($pdo)[$kodeKategori])) {
+            $catat($label . ': kode kategori ' . ($kodeKategori !== '' ? $kodeKategori : '(kosong)') . ' tidak dikenal.');
+            continue;
+        }
+
+        $urutIsi = inventaris_barang_angka_impor(inventaris_barang_import_sel($row, 'nomor_urut'));
+        $urut = $urutIsi === '' ? inventaris_barang_nomor_urut_berikutnya($pdo, $kodeLokasi, $kodeKategori) : inventaris_barang_pad_urut($urutIsi);
+        $kode = inventaris_barang_susun_kode($kodeLokasi, $kodeKategori, $urut);
+        $ada = inventaris_barang_find_by_kode($pdo, $kode);
+        $memperbarui = is_array($ada);
+
+        $jumlahRaw = inventaris_barang_import_ada_kolom($row, 'jumlah')
+            ? inventaris_barang_angka_impor(inventaris_barang_import_sel($row, 'jumlah'))
+            : ($memperbarui ? (string) ($ada['jumlah'] ?? '1') : '1');
+        if ($jumlahRaw === '') {
+            $jumlahRaw = '1';
+        }
+        if (!preg_match('/^\d+(\.0+)?$/', $jumlahRaw)) {
+            $catat($label . ': jumlah harus angka.');
+            continue;
+        }
+
+        $tanggalAda = '';
+        if ($memperbarui && preg_match('/^(\d{4}-\d{2}-\d{2})/', (string) ($ada['tanggal_cek'] ?? ''), $cocokTgl)) {
+            $tanggalAda = $cocokTgl[1];
+        }
+        if (inventaris_barang_import_ada_kolom($row, 'tanggal_cek')) {
+            $tanggal = inventaris_barang_tanggal_impor(inventaris_barang_import_sel($row, 'tanggal_cek'));
+            if (!$tanggal['ok']) {
+                $catat($label . ': tanggal cek tidak dikenali.');
+                continue;
+            }
+            $tanggalCek = $tanggal['tanggal'];
+        } else {
+            $tanggalCek = $tanggalAda;
+        }
+
+        $kelengkapanAda = $memperbarui ? (string) ($ada['status_kelengkapan'] ?? 'Lengkap') : '';
+        if (array_key_exists('kelengkapan', $row)) {
+            $kelengkapan = (string) $row['kelengkapan'];
+        } elseif (array_key_exists('status_kelengkapan', $row)) {
+            $kelengkapan = (string) $row['status_kelengkapan'];
+        } else {
+            $kelengkapan = $kelengkapanAda;
+        }
+
+        $aktifAda = $memperbarui ? ((int) ($ada['is_aktif'] ?? 1) === 1 ? '1' : '0') : '1';
+        if (array_key_exists('aktif', $row)) {
+            $aktif = (string) $row['aktif'];
+        } elseif (array_key_exists('is_aktif', $row)) {
+            $aktif = (string) $row['is_aktif'];
+        } else {
+            $aktif = $aktifAda;
+        }
+
+        $detailLokasi = $memperbarui ? inventaris_barang_lokasi_detail($ada) : '';
+        $post = [
+            'kode_lokasi' => $kodeLokasi,
+            'kode_kategori' => $kodeKategori,
+            'nomor_urut' => $urut,
+            'kode_induk' => inventaris_barang_import_sel($row, 'kode_induk', $memperbarui ? (string) ($ada['kode_induk'] ?? '') : ''),
+            'nama' => $nama,
+            'nama_label' => inventaris_barang_import_sel($row, 'nama_label', $memperbarui ? (string) ($ada['nama_label'] ?? '') : ''),
+            'lokasi' => inventaris_barang_import_sel($row, 'lokasi', $detailLokasi),
+            'merk' => inventaris_barang_import_sel($row, 'merk', $memperbarui ? (string) ($ada['merk'] ?? '') : ''),
+            'asal_barang' => inventaris_barang_import_sel($row, 'asal_barang', $memperbarui ? (string) ($ada['asal_barang'] ?? '') : ''),
+            'penanggung_jawab' => inventaris_barang_import_sel($row, 'penanggung_jawab', $memperbarui ? (string) ($ada['penanggung_jawab'] ?? '') : ''),
+            'jumlah' => (string) (int) $jumlahRaw,
+            'satuan' => inventaris_barang_import_sel($row, 'satuan', $memperbarui ? (string) ($ada['satuan'] ?? 'unit') : 'unit'),
+            'status_barang' => inventaris_barang_cocokkan_opsi(
+                inventaris_barang_import_sel($row, 'status_barang', $memperbarui ? (string) ($ada['status_barang'] ?? '') : ''),
+                inventaris_barang_status_pakai_options(),
+                'Tersedia'
+            ),
+            'kondisi' => inventaris_barang_cocokkan_opsi(
+                inventaris_barang_import_sel($row, 'kondisi', $memperbarui ? (string) ($ada['kondisi'] ?? '') : ''),
+                inventaris_barang_kondisi_options(),
+                'Baik'
+            ),
+            'status_kelengkapan' => inventaris_barang_cocokkan_opsi($kelengkapan, inventaris_barang_status_options(), 'Lengkap'),
+            'tanggal_cek' => $tanggalCek,
+            'catatan_kekurangan' => inventaris_barang_import_sel($row, 'catatan_kekurangan', $memperbarui ? (string) ($ada['catatan_kekurangan'] ?? '') : ''),
+            'keterangan' => inventaris_barang_import_sel($row, 'keterangan', $memperbarui ? (string) ($ada['keterangan'] ?? '') : ''),
+            'is_aktif' => (string) inventaris_barang_aktif_impor($aktif),
+        ];
+
+        $komponenTeks = inventaris_barang_import_sel($row, 'komponen');
+        if ($komponenTeks !== '') {
+            $komponen = inventaris_barang_komponen_dari_teks($komponenTeks);
+            if ($komponen === null) {
+                $catat($label . ': format komponen tidak dikenali.');
+                continue;
+            }
+            foreach ($komponen as $bagian) {
+                $post['komponen_nama'][] = $bagian['nama'];
+                $post['komponen_status'][] = $bagian['status'];
+                $post['komponen_catatan'][] = (string) ($bagian['catatan'] ?? '');
+            }
+        } elseif ($memperbarui) {
+            foreach (inventaris_barang_komponen_list($pdo, (int) $ada['id']) as $bagian) {
+                $post['komponen_nama'][] = (string) $bagian['nama'];
+                $post['komponen_status'][] = (string) $bagian['status'];
+                $post['komponen_catatan'][] = (string) ($bagian['catatan'] ?? '');
+            }
+        }
+
+        $hasil = inventaris_barang_save($pdo, $post, $memperbarui ? (int) $ada['id'] : 0);
+        if (!$hasil['ok']) {
+            $catat($label . ': ' . $hasil['message']);
+            continue;
+        }
+        if ($memperbarui) {
+            $perbarui++;
+        } else {
+            $tambah++;
+        }
+    }
+
+    return [
+        'tambah' => $tambah,
+        'perbarui' => $perbarui,
+        'lewati' => $lewati,
+        'alasan' => $alasan,
+    ];
+}
+
+/**
+ * @param array{tambah:int,perbarui:int,lewati:int,alasan:list<string>} $hasil
+ * @return array{jenis:string,pesan:string}
+ */
+function inventaris_barang_import_pesan(array $hasil): array
+{
+    $tambah = (int) ($hasil['tambah'] ?? 0);
+    $perbarui = (int) ($hasil['perbarui'] ?? 0);
+    $lewati = (int) ($hasil['lewati'] ?? 0);
+    $alasan = is_array($hasil['alasan'] ?? null) ? $hasil['alasan'] : [];
+    $rinci = $alasan === [] ? '' : ' ' . implode(' ', $alasan);
+    if ($lewati > count($alasan)) {
+        $rinci .= ' Dan ' . ($lewati - count($alasan)) . ' baris lain.';
+    }
+    if ($tambah + $perbarui === 0) {
+        $pesan = $lewati === 0
+            ? 'Tidak ada baris data. Pastikan file berisi header dan minimal satu barang.'
+            : 'Tidak ada barang yang tersimpan.' . $rinci;
+
+        return ['jenis' => 'error', 'pesan' => $pesan];
+    }
+
+    $pesan = 'Impor selesai. Ditambah: ' . $tambah . '. Diperbarui: ' . $perbarui . '.';
+    if ($lewati > 0) {
+        $pesan .= ' Dilewati: ' . $lewati . '.' . $rinci;
+    }
+
+    return ['jenis' => 'success', 'pesan' => $pesan];
+}
+
+/** @return array{layout:string,orient:string,width:int,height:int,theme:string,boxColor:string,lineColor:string,font:string,orgName:string,orgAddress:string,badgeText:string,logo:string} */
+function inventaris_barang_stiker_desain_bawaan(): array
+{
+    return [
+        'layout' => 'classic',
+        'orient' => 'landscape',
+        'width' => 1200,
+        'height' => 480,
+        'theme' => 'emerald',
+        'boxColor' => '#9cd660',
+        'lineColor' => '#9cd660',
+        'font' => "'Inter', sans-serif",
+        'orgName' => '',
+        'orgAddress' => '',
+        'badgeText' => 'JANGAN DILEPAS',
+        'logo' => '',
+    ];
+}
+
+/** @return array<string, array{box:string,line:string}> */
+function inventaris_barang_stiker_tema(): array
+{
+    return [
+        'emerald' => ['box' => '#9cd660', 'line' => '#9cd660'],
+        'teal' => ['box' => '#6ee2eb', 'line' => '#4fd1df'],
+        'navy' => ['box' => '#93c5fd', 'line' => '#60a5fa'],
+        'maroon' => ['box' => '#fecdd3', 'line' => '#fda4af'],
+    ];
+}
+
+/** @return list<string> */
+function inventaris_barang_stiker_font(): array
+{
+    return [
+        "'Inter', sans-serif",
+        "'Montserrat', sans-serif",
+        "'Poppins', sans-serif",
+        "'Oswald', sans-serif",
+        "'Bebas Neue', sans-serif",
+        "'Roboto Mono', monospace",
+        "'Arial Black', Impact, sans-serif",
+    ];
+}
+
+function inventaris_barang_stiker_warna(string $raw, string $fallback): string
+{
+    $raw = strtolower(trim($raw));
+
+    return preg_match('/^#[0-9a-f]{6}$/', $raw) ? $raw : $fallback;
+}
+
+/**
+ * @param array<string, mixed> $raw
+ * @return array{layout:string,orient:string,width:int,height:int,theme:string,boxColor:string,lineColor:string,font:string,orgName:string,orgAddress:string,badgeText:string,logo:string}
+ */
+function inventaris_barang_stiker_desain_normal(array $raw, string $logo = ''): array
+{
+    $dasar = inventaris_barang_stiker_desain_bawaan();
+    $tema = inventaris_barang_stiker_tema();
+    $layout = (string) ($raw['layout'] ?? '');
+    if (!in_array($layout, ['classic', 'modern-header', 'clean-light', 'editorial'], true)) {
+        $layout = $dasar['layout'];
+    }
+    $orient = (string) ($raw['orient'] ?? '');
+    if (!in_array($orient, ['landscape', 'square', 'portrait'], true)) {
+        $orient = $dasar['orient'];
+    }
+    $theme = (string) ($raw['theme'] ?? '');
+    if (!isset($tema[$theme])) {
+        $theme = $dasar['theme'];
+    }
+    $font = (string) ($raw['font'] ?? '');
+    if (!in_array($font, inventaris_barang_stiker_font(), true)) {
+        $font = $dasar['font'];
+    }
+    $lebar = (int) ($raw['width'] ?? $dasar['width']);
+    $tinggi = (int) ($raw['height'] ?? $dasar['height']);
+    $logo = str_replace('\\', '/', trim($logo !== '' ? $logo : (string) ($raw['logo'] ?? '')));
+    if ($logo !== '' && !preg_match('#^uploads/inventaris/stiker-logo-[a-z0-9._-]+$#i', $logo)) {
+        $logo = '';
+    }
+
+    return [
+        'layout' => $layout,
+        'orient' => $orient,
+        'width' => max(300, min(3000, $lebar)),
+        'height' => max(300, min(3000, $tinggi)),
+        'theme' => $theme,
+        'boxColor' => inventaris_barang_stiker_warna((string) ($raw['boxColor'] ?? ''), $tema[$theme]['box']),
+        'lineColor' => inventaris_barang_stiker_warna((string) ($raw['lineColor'] ?? ''), $tema[$theme]['line']),
+        'font' => $font,
+        'orgName' => inventaris_barang_clip((string) ($raw['orgName'] ?? ''), 120),
+        'orgAddress' => inventaris_barang_clip((string) ($raw['orgAddress'] ?? ''), 160),
+        'badgeText' => inventaris_barang_clip((string) ($raw['badgeText'] ?? $dasar['badgeText']), 40),
+        'logo' => $logo,
+    ];
+}
+
+function inventaris_barang_stiker_desain_kunci(): string
+{
+    return 'inventaris_stiker_desain';
+}
+
+/** @return array{layout:string,orient:string,width:int,height:int,theme:string,boxColor:string,lineColor:string,font:string,orgName:string,orgAddress:string,badgeText:string,logo:string}|null */
+function inventaris_barang_stiker_desain_tersimpan(PDO $pdo): ?array
+{
+    if (!function_exists('app_setting')) {
+        require_once __DIR__ . '/app.php';
+    }
+    $raw = trim((string) app_setting($pdo, inventaris_barang_stiker_desain_kunci(), ''));
+    if ($raw === '') {
+        return null;
+    }
+    $decoded = json_decode($raw, true);
+    if (!is_array($decoded)) {
+        return null;
+    }
+    $desain = inventaris_barang_stiker_desain_normal($decoded);
+    if ($desain['logo'] !== '') {
+        $penuh = dirname(__DIR__) . '/' . $desain['logo'];
+        if (!is_file($penuh)) {
+            $desain['logo'] = '';
+        }
+    }
+
+    return $desain;
+}
+
+/**
+ * @param array{layout:string,orient:string,width:int,height:int,theme:string,boxColor:string,lineColor:string,font:string,orgName:string,orgAddress:string,badgeText:string,logo:string} $desain
+ * @return array{layout:string,orient:string,width:int,height:int,theme:string,boxColor:string,lineColor:string,font:string,orgName:string,orgAddress:string,badgeText:string,logoUrl:string}
+ */
+function inventaris_barang_stiker_desain_editor(array $desain): array
+{
+    if (!function_exists('app_href')) {
+        require_once __DIR__ . '/app_path.php';
+    }
+    $logoUrl = '';
+    if ($desain['logo'] !== '' && is_file(dirname(__DIR__) . '/' . $desain['logo'])) {
+        $logoUrl = app_href('/' . $desain['logo']);
+    }
+
+    return [
+        'layout' => $desain['layout'],
+        'orient' => $desain['orient'],
+        'width' => $desain['width'],
+        'height' => $desain['height'],
+        'theme' => $desain['theme'],
+        'boxColor' => $desain['boxColor'],
+        'lineColor' => $desain['lineColor'],
+        'font' => $desain['font'],
+        'orgName' => $desain['orgName'],
+        'orgAddress' => $desain['orgAddress'],
+        'badgeText' => $desain['badgeText'],
+        'logoUrl' => $logoUrl,
+    ];
+}
+
+function inventaris_barang_stiker_desain_muat(PDO $pdo): ?array
+{
+    $desain = inventaris_barang_stiker_desain_tersimpan($pdo);
+
+    return $desain === null ? null : inventaris_barang_stiker_desain_editor($desain);
+}
+
+function inventaris_barang_stiker_logo_hapus(string $relativePath): void
+{
+    $rel = str_replace('\\', '/', trim($relativePath));
+    if ($rel === '' || !preg_match('#^uploads/inventaris/stiker-logo-[a-z0-9._-]+$#i', $rel)) {
+        return;
+    }
+    $penuh = dirname(__DIR__) . '/' . $rel;
+    if (is_file($penuh)) {
+        @unlink($penuh);
+    }
+}
+
+/**
+ * @return array{ok:bool,path:string,message:string}
+ */
+function inventaris_barang_stiker_logo_dari_data(string $dataUrl): array
+{
+    $gagal = ['ok' => false, 'path' => '', 'message' => 'Logo tidak dikenali. Gunakan PNG, JPG, atau WEBP.'];
+    if (!preg_match('#^data:image/(png|jpeg|jpg|webp|gif);base64,([A-Za-z0-9+/=\s]+)$#i', trim($dataUrl), $cocok)) {
+        return $gagal;
+    }
+    $b64 = preg_replace('/\s+/', '', $cocok[2]) ?? '';
+    $bin = base64_decode($b64, true);
+    if ($bin === false || $bin === '') {
+        return $gagal;
+    }
+    if (strlen($bin) > 1572864) {
+        return ['ok' => false, 'path' => '', 'message' => 'Logo terlalu besar. Maksimum 1,5 MB.'];
+    }
+    $info = @getimagesizefromstring($bin);
+    if ($info === false) {
+        return $gagal;
+    }
+    $ext = match (strtolower($cocok[1])) {
+        'jpeg', 'jpg' => 'jpg',
+        'webp' => 'webp',
+        'gif' => 'gif',
+        default => 'png',
+    };
+    $dir = dirname(__DIR__) . '/uploads/inventaris';
+    if (!is_dir($dir) && !mkdir($dir, 0777, true) && !is_dir($dir)) {
+        return ['ok' => false, 'path' => '', 'message' => 'Folder logo stiker tidak bisa dibuat.'];
+    }
+    $nama = 'stiker-logo-' . date('YmdHis') . '-' . bin2hex(random_bytes(4)) . '.' . $ext;
+    $penuh = $dir . '/' . $nama;
+    if (file_put_contents($penuh, $bin) === false) {
+        return ['ok' => false, 'path' => '', 'message' => 'Logo stiker gagal disimpan.'];
+    }
+
+    return ['ok' => true, 'path' => 'uploads/inventaris/' . $nama, 'message' => ''];
+}
+
+/**
+ * @param array<string, mixed> $input
+ * @return array{ok:bool,message:string,desain:?array}
+ */
+function inventaris_barang_stiker_desain_simpan(PDO $pdo, array $input): array
+{
+    if (!function_exists('save_setting')) {
+        require_once __DIR__ . '/app.php';
+    }
+    $lama = inventaris_barang_stiker_desain_tersimpan($pdo);
+    $logoLama = is_array($lama) ? $lama['logo'] : '';
+    $hapus = (int) ($input['logoHapus'] ?? 0) === 1 || ($input['logoHapus'] ?? false) === true;
+    $data = trim((string) ($input['logoData'] ?? ''));
+    $logo = $logoLama;
+    if ($data !== '') {
+        $unggah = inventaris_barang_stiker_logo_dari_data($data);
+        if (!$unggah['ok']) {
+            return ['ok' => false, 'message' => $unggah['message'], 'desain' => null];
+        }
+        $logo = $unggah['path'];
+        if ($logoLama !== '' && $logoLama !== $logo) {
+            inventaris_barang_stiker_logo_hapus($logoLama);
+        }
+    } elseif ($hapus) {
+        inventaris_barang_stiker_logo_hapus($logoLama);
+        $logo = '';
+    }
+    $desain = inventaris_barang_stiker_desain_normal($input, $logo);
+    save_setting($pdo, inventaris_barang_stiker_desain_kunci(), (string) json_encode($desain, JSON_UNESCAPED_UNICODE));
+
+    return ['ok' => true, 'message' => 'Desain stiker disimpan.', 'desain' => inventaris_barang_stiker_desain_editor($desain)];
+}

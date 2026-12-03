@@ -27,11 +27,15 @@
     };
 
     var T = THEMES.emerald;
+    var themeKey = 'emerald';
     var layout = 'classic';
     var orient = 'landscape';
     var cBox = null;
     var cLine = null;
     var uploadedLogo = null;
+    var logoDataUrl = '';
+    var logoDihapus = false;
+    var logoKustomAktif = false;
     var pondokLogo = null;
     var qrMan = false;
     var currentIndex = 0;
@@ -720,6 +724,7 @@
     }
     function setTheme(key) {
         if (!THEMES[key]) return;
+        themeKey = key;
         T = THEMES[key];
         cBox = null;
         cLine = null;
@@ -789,53 +794,80 @@
         inputs.qrSubText.value = item.qrSubText || 'Pindai untuk cek data';
         inputs.qrContent.value = item.qrContent || expectedQr(item.kode || '');
         inputs.footerText.value = item.footerText || 'ASET INVENTARIS';
-        inputs.badgeText.value = item.badgeText || 'JANGAN DILEPAS';
         var picker = document.getElementById('pilih-barang');
         if (picker) picker.value = String(index);
         render();
     }
 
-    function syncItem(index) {
-        var item = items[index];
-        if (!item) return;
-        currentIndex = index;
-        qrMan = false;
-        inputs.mainCode.value = item.kode || '';
-        inputs.qrText.value = item.qrText || item.kode || '';
-        inputs.qrSubText.value = item.qrSubText || 'Pindai untuk cek data';
-        inputs.qrContent.value = item.qrContent || expectedQr(item.kode || '');
-        inputs.footerText.value = item.footerText || 'ASET INVENTARIS';
-        inputs.badgeText.value = item.badgeText || 'JANGAN DILEPAS';
+    function cocokkanUkuran() {
+        var select = document.getElementById('sizePreset');
+        if (!select) return;
+        var list = PRESETS[orient] || [];
+        var found = 'custom';
+        list.forEach(function (preset, index) {
+            if (preset[1] === cv.width && preset[2] === cv.height) found = String(index);
+        });
+        select.value = found;
     }
-    function fieldSnapshot() {
+    function applyDesign(desain) {
+        if (!desain) return Promise.resolve();
+        setLayout(desain.layout || 'classic');
+        setOrient(desain.orient || 'landscape', false);
+        setSize(desain.width || 1200, desain.height || 480);
+        cocokkanUkuran();
+        setTheme(desain.theme || 'emerald');
+        if (desain.boxColor) setBox(desain.boxColor);
+        if (desain.lineColor) setLine(desain.lineColor);
+        if (desain.font && inputs.mainCodeFont) inputs.mainCodeFont.value = desain.font;
+        if (typeof desain.orgName === 'string' && inputs.orgName) inputs.orgName.value = desain.orgName;
+        if (typeof desain.orgAddress === 'string' && inputs.orgAddress) inputs.orgAddress.value = desain.orgAddress;
+        if (typeof desain.badgeText === 'string' && inputs.badgeText) inputs.badgeText.value = desain.badgeText;
+        return fontsReady().then(render);
+    }
+    function kumpulkanDesain() {
         return {
-            mainCode: inputs.mainCode.value,
-            qrText: inputs.qrText.value,
-            qrSubText: inputs.qrSubText.value,
-            qrContent: inputs.qrContent.value,
-            footerText: inputs.footerText.value,
-            badgeText: inputs.badgeText.value,
-            qrMan: qrMan,
-            index: currentIndex
+            layout: layout,
+            orient: orient,
+            width: cv.width,
+            height: cv.height,
+            theme: themeKey,
+            boxColor: boxFill(),
+            lineColor: lineCol(),
+            font: val('mainCodeFont'),
+            orgName: val('orgName'),
+            orgAddress: val('orgAddress'),
+            badgeText: val('badgeText'),
+            logoData: logoDataUrl,
+            logoHapus: logoDihapus
         };
     }
-    function restoreFields(snapshot) {
-        inputs.mainCode.value = snapshot.mainCode;
-        inputs.qrText.value = snapshot.qrText;
-        inputs.qrSubText.value = snapshot.qrSubText;
-        inputs.qrContent.value = snapshot.qrContent;
-        inputs.footerText.value = snapshot.footerText;
-        inputs.badgeText.value = snapshot.badgeText;
-        qrMan = snapshot.qrMan;
-        currentIndex = snapshot.index;
+    function simpanDesain() {
+        if (!config.simpanDesainUrl) return Promise.resolve(false);
+        return fetch(config.simpanDesainUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify(kumpulkanDesain())
+        }).then(function (res) {
+            return res.json().then(function (data) {
+                return { httpOk: res.ok, data: data };
+            });
+        }).then(function (hasil) {
+            var data = hasil.data || {};
+            if (!hasil.httpOk || !data.ok) return false;
+            if (data.desain) config.desain = data.desain;
+            logoDataUrl = '';
+            logoDihapus = false;
+            logoKustomAktif = !!(data.desain && data.desain.logoUrl);
+            return true;
+        }).catch(function () {
+            return false;
+        });
     }
-    function downloadJPG(silent) {
+    function unduhKanvas() {
         return fontsReady().then(function () {
-            var snapshot = fieldSnapshot();
-            syncItem(currentIndex);
             render();
             var name = fileName();
-            var ok = false;
             try {
                 var link = document.createElement('a');
                 link.download = name;
@@ -843,14 +875,23 @@
                 document.body.appendChild(link);
                 link.click();
                 link.remove();
-                if (!silent) showToast('Download berhasil', 'Berkas ' + name + ' telah disimpan.');
-                ok = true;
+                return { ok: true, name: name };
             } catch (err) {
-                if (!silent) showToast('Gagal export', 'Gambar tidak dapat diunduh. Coba tanpa logo luar.');
+                return { ok: false, name: name };
             }
-            restoreFields(snapshot);
-            render();
-            return ok;
+        });
+    }
+    function downloadJPG(silent, lewatiSimpan) {
+        var simpan = lewatiSimpan ? Promise.resolve(true) : simpanDesain();
+        return simpan.then(function (tersimpan) {
+            return unduhKanvas().then(function (hasil) {
+                if (!silent) {
+                    if (!hasil.ok) showToast('Gagal export', 'Gambar tidak dapat diunduh. Coba tanpa logo luar.');
+                    else if (tersimpan) showToast('Download berhasil', 'Desain tersimpan. Berkas ' + hasil.name + ' sama dengan pratinjau.');
+                    else showToast('Download berhasil', 'Berkas ' + hasil.name + ' diunduh, tetapi desain gagal disimpan.');
+                }
+                return hasil.ok;
+            });
         });
     }
 
@@ -867,7 +908,11 @@
         inputs.orgName.value = config.orgName || 'PONPES A.P.I NAILUL MUNA';
         inputs.orgAddress.value = config.orgAddress || 'Gondosuli, Muntilan, Magelang';
         inputs.mainCodeFont.value = "'Inter', sans-serif";
+        inputs.badgeText.value = 'JANGAN DILEPAS';
+        if (logoKustomAktif || logoDataUrl !== '') logoDihapus = true;
         uploadedLogo = null;
+        logoDataUrl = '';
+        logoKustomAktif = false;
         document.getElementById('logoUpload').value = '';
         document.getElementById('logoFileName').textContent = config.logoUrl ? 'Logo pondok aktif' : 'Ganti logo (PNG/JPG)';
         document.getElementById('clearLogoBtn').classList.add('d-none');
@@ -875,7 +920,7 @@
         setLayout('classic');
         setTheme('emerald');
         applyItem(currentIndex);
-        showToast('Tampilan direset', 'Stiker kembali ke data barang, ukuran, dan tema awal.');
+        showToast('Tampilan direset', 'Stiker di layar kembali ke ukuran dan tema awal. Desain tersimpan tidak berubah sampai disimpan lagi.');
     }
 
     function loadImage(url) {
@@ -946,6 +991,9 @@
             var img = new Image();
             img.onload = function () {
                 uploadedLogo = img;
+                logoDataUrl = String(loadEvent.target.result || '');
+                logoDihapus = false;
+                logoKustomAktif = true;
                 document.getElementById('logoFileName').textContent = file.name.slice(0, 28);
                 document.getElementById('clearLogoBtn').classList.remove('d-none');
                 render();
@@ -956,7 +1004,10 @@
         reader.readAsDataURL(file);
     });
     document.getElementById('clearLogoBtn').addEventListener('click', function () {
+        if (logoKustomAktif || logoDataUrl !== '') logoDihapus = true;
         uploadedLogo = null;
+        logoDataUrl = '';
+        logoKustomAktif = false;
         document.getElementById('logoUpload').value = '';
         document.getElementById('logoFileName').textContent = config.logoUrl ? 'Logo pondok aktif' : 'Ganti logo (PNG/JPG)';
         document.getElementById('clearLogoBtn').classList.add('d-none');
@@ -973,26 +1024,38 @@
     if (semua) {
         semua.addEventListener('click', function () {
             var asal = currentIndex;
-            var i = 0;
-            function berikutnya() {
-                if (i >= items.length) {
-                    applyItem(asal);
-                    showToast('Unduh selesai', items.length + ' berkas JPG diminta.');
-                    return;
+            simpanDesain().then(function (tersimpan) {
+                var i = 0;
+                function berikutnya() {
+                    if (i >= items.length) {
+                        applyItem(asal);
+                        showToast('Unduh selesai', items.length + ' berkas JPG diminta.' + (tersimpan ? ' Desain tersimpan.' : ' Desain gagal disimpan.'));
+                        return;
+                    }
+                    applyItem(i);
+                    downloadJPG(true, true).then(function () {
+                        i += 1;
+                        setTimeout(berikutnya, 450);
+                    });
                 }
-                applyItem(i);
-                downloadJPG(true).then(function () {
-                    i += 1;
-                    setTimeout(berikutnya, 450);
-                });
-            }
-            berikutnya();
+                berikutnya();
+            });
         });
     }
 
     setOrient('landscape', false);
-    loadImage(config.logoUrl || '').then(function (img) {
-        pondokLogo = img;
-        fontsReady().then(function () { applyItem(0); });
+    Promise.all([
+        loadImage(config.logoUrl || ''),
+        loadImage(config.desain && config.desain.logoUrl ? config.desain.logoUrl : '')
+    ]).then(function (imgs) {
+        pondokLogo = imgs[0];
+        if (imgs[1]) {
+            uploadedLogo = imgs[1];
+            logoKustomAktif = true;
+            document.getElementById('logoFileName').textContent = 'Logo desain tersimpan';
+            document.getElementById('clearLogoBtn').classList.remove('d-none');
+        }
+        var siap = config.desain ? applyDesign(config.desain) : fontsReady();
+        return siap.then(function () { applyItem(0); });
     });
 })();

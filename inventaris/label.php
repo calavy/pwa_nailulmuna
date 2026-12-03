@@ -50,6 +50,8 @@ $stikerConfig = [
     'items' => $items,
     'lokasi' => inventaris_barang_lokasi_sheet(),
     'kategori' => array_map(static fn(array $meta): string => $meta['label'], inventaris_barang_kategori_sheet()),
+    'desain' => inventaris_barang_stiker_desain_muat($pdo),
+    'simpanDesainUrl' => app_href('/inventaris/label_desain.php'),
 ];
 
 $pageTitle = 'Stiker Inventaris';
@@ -129,7 +131,7 @@ require_once __DIR__ . '/../includes/header.php';
                             <input type="text" id="sheetParentCode" class="form-control form-control-sm text-uppercase" maxlength="64" placeholder="Kosongkan, atau LAB-PC-01">
                         </div>
                     </div>
-                    <p class="form-text mb-0 mt-2">Tata letak, ukuran, dan warna mengikuti pratinjau. Berkas JPG memakai kode, nama, kategori, induk, dan tautan cek yang tersimpan, tanpa mengubah data barang.</p>
+                    <p class="form-text mb-0 mt-2">Berkas JPG sama dengan pratinjau. Menyimpan desain tidak mengubah data barang. Kode, isi QR, dan kategori mengikuti barang yang dipilih, kecuali teks itu sedang diedit di pratinjau.</p>
                 </div>
 
                 <div class="mb-3">
@@ -286,7 +288,7 @@ require_once __DIR__ . '/../includes/header.php';
             <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
                 <div>
                     <h3 class="h6 mb-1">Nomor urut cepat</h3>
-                    <p class="small text-muted mb-0">Menaikkan angka terakhir pada pratinjau. Berkas yang diunduh tetap memakai kode yang tersimpan.</p>
+                    <p class="small text-muted mb-0">Menaikkan angka terakhir pada pratinjau. Berkas yang diunduh memakai angka yang tampil.</p>
                 </div>
                 <div class="d-flex gap-2">
                     <button type="button" class="btn btn-outline-secondary btn-sm" id="nomor-sebelum">Sebelumnya</button>

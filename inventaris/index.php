@@ -295,6 +295,7 @@ require_once __DIR__ . '/../includes/header.php';
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
             <h2 class="h5 mb-0">Daftar barang</h2>
             <div class="d-flex flex-wrap gap-2">
+                <a class="btn btn-sm btn-outline-success" href="<?= htmlspecialchars(app_href('/inventaris/import.php')) ?>"><i class="fa-solid fa-file-excel me-1"></i>Impor Excel</a>
                 <a class="btn btn-sm btn-outline-secondary" href="<?= htmlspecialchars(app_href('/inventaris/kode.php')) ?>">Atur kode sheet</a>
                 <a class="btn btn-sm btn-outline-primary" href="<?= htmlspecialchars(app_href('/inventaris/scan.php')) ?>"><i class="fa-solid fa-qrcode me-1"></i>Pindai barang</a>
             </div>
