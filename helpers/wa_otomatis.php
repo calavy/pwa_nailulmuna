@@ -1060,6 +1060,20 @@ function wa_otomatis_meta_is_24h_error(string $response, int $httpCode): bool
  */
 function wa_otomatis_curl_post(string $endpoint, string $body, array $headers): array
 {
+    if (!function_exists('pondok_is_latihan')) {
+        require_once __DIR__ . '/../config/env.php';
+    }
+    if (pondok_is_latihan()) {
+        error_log('[latihan] WA HTTP diblokir endpoint=' . $endpoint);
+
+        return [
+            'body' => '{"status":false,"reason":"latihan"}',
+            'http_code' => 0,
+            'curl_error' => '',
+            'location' => '',
+        ];
+    }
+
     $ch = curl_init($endpoint);
     curl_setopt_array($ch, [
         CURLOPT_POST => true,
@@ -1272,6 +1286,16 @@ function wa_otomatis_chunk_message(string $message, int $maxLen = 100): array
  */
 function wa_otomatis_send_direct(PDO $pdo, string $targetRaw, string $message, array $opts = []): array
 {
+    if (!function_exists('pondok_is_latihan')) {
+        require_once __DIR__ . '/../config/env.php';
+    }
+    if (pondok_is_latihan()) {
+        $targetNorm = function_exists('wa_otomatis_normalize_target')
+            ? wa_otomatis_normalize_target($targetRaw)
+            : trim($targetRaw);
+
+        return pondok_latihan_wa_blocked($targetNorm, (string) ($opts['kind'] ?? 'general'), $message);
+    }
     if (!function_exists('wa_dispatch_id_allocate')) {
         require_once __DIR__ . '/wa_outbound_conservative.php';
     }
@@ -1394,6 +1418,12 @@ function wa_otomatis_send(PDO $pdo, string $targetRaw, string $message, array $o
     require_once __DIR__ . '/wa_outbound_dispatch.php';
 
     $targetNorm = wa_otomatis_normalize_target($targetRaw);
+    if (!function_exists('pondok_is_latihan')) {
+        require_once __DIR__ . '/../config/env.php';
+    }
+    if (pondok_is_latihan()) {
+        return pondok_latihan_wa_blocked($targetNorm, (string) ($opts['kind'] ?? 'general'), $message);
+    }
     $immediate = !empty($opts['dispatch_immediate']) || !empty($opts['_from_outbound_worker']);
     if ($immediate || !wa_outbound_queue_enabled($pdo)) {
         return wa_otomatis_send_direct($pdo, $targetRaw, $message, $opts);

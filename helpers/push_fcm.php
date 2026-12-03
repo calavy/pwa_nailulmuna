@@ -269,6 +269,21 @@ function push_fcm_send_multicast(PDO $pdo, array $tokens, string $title, string 
     if ($tokens === []) {
         return ['success' => 0, 'failed' => 0, 'responses' => []];
     }
+    if (!function_exists('pondok_is_latihan')) {
+        require_once __DIR__ . '/../config/env.php';
+    }
+    if (pondok_is_latihan()) {
+        $snippet = trim($title . ' ' . $body);
+        $snippet = preg_replace('/\s+/u', ' ', $snippet) ?? $snippet;
+        if (function_exists('mb_substr')) {
+            $snippet = mb_substr($snippet, 0, 180);
+        } else {
+            $snippet = substr($snippet, 0, 180);
+        }
+        error_log('[latihan] FCM tidak dikirim jumlah_token=' . count($tokens) . ' pesan=' . $snippet);
+
+        return ['success' => 0, 'failed' => 0, 'responses' => ['latihan']];
+    }
 
     $access = push_fcm_access_token($pdo);
     $projectId = push_fcm_setting($pdo, 'fcm_project_id');
