@@ -1,27 +1,47 @@
 # Manajemen Santri - Fokus Presensi QR
 
+Aplikasi lokal XAMPP: `http://localhost/pwa_nailulmuna`
+
 ## Setup Wajib
 
-1. Start `Apache` dan `MySQL` di XAMPP.
-2. Pastikan database bernama `santri`.
-3. Jalankan SQL untuk tabel santri minimal:
+1. Nyalakan `Apache` dan `MySQL` di XAMPP.
+2. Untuk data kerja yang sudah ada, database lokal bernama `pwa_nailulmuna` (lihat `config/database.local.php`, berkas ini tidak ikut Git).
+3. Untuk ruang latihan, ikuti bagian di bawah. Jangan mengimpor data santri asli ke database latihan.
 
-```sql
-CREATE TABLE IF NOT EXISTS santri (
-  id INT(11) NOT NULL AUTO_INCREMENT,
-  qr VARCHAR(255) DEFAULT NULL,
-  nis VARCHAR(30) NOT NULL,
-  nama_santri VARCHAR(100) NOT NULL,
-  tingkatan VARCHAR(20) DEFAULT NULL,
-  no_wa_wali VARCHAR(30) DEFAULT NULL,
-  is_aktif TINYINT(1) NOT NULL DEFAULT 1,
-  PRIMARY KEY (id),
-  UNIQUE KEY uniq_nis (nis)
-);
+## Ruang latihan
+
+Ruang latihan memakai database `pwa_latihan` (struktur saja, lalu data contoh fiktif). Mode ini tidak membuka database `pwa_nailulmuna` dan tidak mengirim WhatsApp atau push notification ke wali. Pesan hanya dicatat di log PHP dengan awalan `[latihan]`.
+
+1. Salin `.env.example` menjadi `.env` di akar proyek. Isi bawaan sudah menunjuk ke `pwa_latihan` dengan `APP_MODE=latihan`.
+2. Pastikan MySQL XAMPP jalan. Buat database dan impor struktur (tidak berisi data):
+
+```bat
+C:\xampp\mysql\bin\mysql.exe -u root -h 127.0.0.1 -e "CREATE DATABASE IF NOT EXISTS pwa_latihan CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci"
+C:\xampp\mysql\bin\mysql.exe -u root -h 127.0.0.1 pwa_latihan < database\struktur_pwa_latihan.sql
 ```
 
-4. Import file `schema_presensi.sql` di phpMyAdmin.
-5. Buka `http://localhost/manajement_santri`.
+Jangan jalankan file SQL itu pada database `pwa_nailulmuna`.
+
+3. Isi data contoh (3 petugas, 5 wali, 20 santri fiktif, presensi termasuk alpa, izin, dan sakit):
+
+```bat
+C:\xampp\php\php.exe scripts\isi_data_latihan.php
+```
+
+Skrip menolak jalan jika mode bukan latihan atau nama database bukan `pwa_latihan`. Menjalankan ulang tidak menghapus data.
+
+4. Buka `http://localhost/pwa_nailulmuna`. Pita **RUANG LATIHAN** muncul di layar petugas, login, dan portal wali.
+
+Akun contoh:
+
+- Petugas absensi: `petugas.contoh1` / `latihan123`
+- Pengurus: `petugas.contoh2` / `latihan123`
+- Admin: `petugas.contoh3` / `latihan123`
+- Portal wali: NIS `LTH0001` sampai `LTH0020`, PIN `123456`
+
+Nomor wali di data contoh (`6289900001001`–`6289900001005`) fiktif. Santri `LTH0001`–`LTH0005` hadir penuh, `LTH0006`–`LTH0010` punya satu alpa, `LTH0011`–`LTH0014` tiga alpa, `LTH0015`–`LTH0017` enam alpa, `LTH0018` ada izin, `LTH0019` ada sakit, `LTH0020` campuran.
+
+Untuk memastikan notifikasi tidak keluar ke WhatsApp: picu pengiriman dari menu yang biasa mengirim pesan wali, lalu lihat log Apache/PHP (`C:\xampp\apache\logs\error.log`). Harus ada baris `[latihan] WA tidak dikirim` dan tidak ada permintaan ke `api.fonnte.com`.
 
 ## Modul
 
@@ -50,9 +70,9 @@ CREATE TABLE IF NOT EXISTS santri (
 
 - File cron: `cron/wa_auto.php`
 - Mode CLI (disarankan):
-  - `php c:\xampp\htdocs\manajement_santri\cron\wa_auto.php`
+  - `C:\xampp\php\php.exe C:\xampp\htdocs\pwa_nailulmuna\cron\wa_auto.php`
 - Mode HTTP:
-  - `http://localhost/manajement_santri/cron/wa_auto.php`
+  - `http://localhost/pwa_nailulmuna/cron/wa_auto.php`
   - Jika setting `wa_auto_cron_key` diisi, tambahkan `?key=ISI_KEY`.
 
 Contoh jadwal:
@@ -61,7 +81,4 @@ Contoh jadwal:
 
 ## Login awal
 
-- Username: `admin`
-- Password: `admin123`
-
-Jika tabel `users` sudah diisi, login akan memakai data user tersebut.
+Di ruang latihan pakai akun pada bagian Ruang latihan. Jika database lama masih memuat pengguna `admin` dengan sandi bawaan `admin123`, login itu hanya berlaku di database tersebut, bukan di `pwa_latihan`.
