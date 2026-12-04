@@ -67,6 +67,8 @@ function perizinan_approval_ensure_schema(PDO $pdo): void
     perizinan_syari_kategori_ensure_schema($pdo);
     perizinan_core_columns_ensure($pdo);
     perizinan_ehealth_ensure_table($pdo);
+    require_once __DIR__ . '/izin_mode_pantau.php';
+    izin_mode_pantau_ensure($pdo);
     perizinan_ensure_performance_indexes($pdo);
     if (strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'POST') {
         perizinan_syari_backfill_finalize_semua($pdo);

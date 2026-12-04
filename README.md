@@ -43,6 +43,18 @@ Nomor wali di data contoh (`6289900001001`–`6289900001005`) fiktif. Santri `LT
 
 Untuk memastikan notifikasi tidak keluar ke WhatsApp: picu pengiriman dari menu yang biasa mengirim pesan wali, lalu lihat log Apache/PHP (`C:\xampp\apache\logs\error.log`). Harus ada baris `[latihan] WA tidak dikirim` dan tidak ada permintaan ke `api.fonnte.com`.
 
+### Mode pantau izin
+
+Saklar `tolak_otomatis_alpa` mulai mati. Selama mati, gagal syarat alpa hanya penanda pada pengajuan. Belum ada izin yang ditolak otomatis, dan layar pengasuh tidak berubah.
+
+Buka sekali halaman perizinan di ruang latihan (agar kolom dan pengaturan kosong terpasang), lalu jalankan:
+
+```bat
+C:\xampp\mysql\bin\mysql.exe -u root -h 127.0.0.1 pwa_latihan -e "SELECT setting_key, setting_value FROM app_settings WHERE setting_key IN ('tolak_otomatis_alpa','izin_syarat_alpa_jumlah','izin_syarat_alpa_hari','izin_jadwal_belanja','izin_format_pesan_wali','izin_pengirim_penolakan','izin_daftar_darurat') ORDER BY setting_key"
+```
+
+`tolak_otomatis_alpa` harus `0`. Angka alpa, rentang hari, jadwal belanja, format pesan, pengirim, dan daftar darurat harus kosong. Tabel `rekomendasi_kesehatan` terpisah dari `ehealth_records` dan masih kosong. Kolom `izin_khusus`, `melewati_syarat_alpa`, dan `alasan_penanda` pada `perizinan` tidak menghapus baris lama.
+
 ## Modul
 
 - Scan presensi QR (`presensi/scan.php`)

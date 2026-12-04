@@ -831,6 +831,13 @@ function pondok_settings_defaults(): array
         'izin_alpa_pulang_max' => '3',
         'izin_alpa_pulang_hari' => '4',
         'izin_alpa_bypass_user_ids' => '',
+        'tolak_otomatis_alpa' => '0',
+        'izin_syarat_alpa_jumlah' => '',
+        'izin_syarat_alpa_hari' => '',
+        'izin_jadwal_belanja' => '',
+        'izin_format_pesan_wali' => '',
+        'izin_pengirim_penolakan' => '',
+        'izin_daftar_darurat' => '',
         'wa_izin_pembimbing_enabled' => '1',
         'wa_izin_pembimbing_sumber' => 'pkpps_only',
         'wa_izin_pembimbing_max_recipients' => '3',
@@ -1240,6 +1247,8 @@ function ensure_pondok_settings_defaults(PDO $pdo): void
     foreach (pondok_settings_defaults() as $key => $value) {
         $ins->execute(['k' => $key, 'v' => $value]);
     }
+    require_once __DIR__ . '/izin_mode_pantau.php';
+    izin_mode_pantau_ensure($pdo);
     if (function_exists('logo_ensure_white_bg_pwa_icons')) {
         logo_ensure_white_bg_pwa_icons($pdo);
     } elseif (file_exists(__DIR__ . '/pwa_brand.php')) {
