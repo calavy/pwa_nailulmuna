@@ -22,7 +22,7 @@ $berlakuSejak = trim((string) app_setting($pdo, 'presensi_jendela_berlaku_sejak'
                 <input class="form-check-input" type="checkbox" name="presensi_jendela_wajib" id="presensi-jendela-wajib" value="1" <?= $saklarHidup ? 'checked' : '' ?>>
                 <label class="form-check-label" for="presensi-jendela-wajib">Wajib buka jendela sebelum scan</label>
             </div>
-            <p class="text-warning small mb-0">Jika hidup, scan ditolak bila petugas belum membuka jendela. Syarat izin hanya menghitung ALPA sejak tanggal saklar dihidupkan. Mematikan lalu menghidupkan lagi mengganti tanggal itu dengan hari baru; ALPA di antaranya tetap tersimpan, tetapi tidak masuk hitungan.</p>
+            <p class="text-warning small mb-0">Jika hidup, scan ditolak bila petugas belum membuka jendela. Syarat izin menghitung ALPA mulai hari berikutnya, supaya ALPA aturan jam jadwal pada hari saklar dihidupkan tidak ikut terhitung. Mematikan lalu menghidupkan lagi mengganti tanggal itu dengan hari berikutnya yang baru; ALPA sebelumnya tetap tersimpan, tetapi tidak masuk hitungan.</p>
             <?php if ($berlakuSejak !== ''): ?>
                 <p class="text-muted small mb-0">Tanggal mulai tersimpan: <?= htmlspecialchars($berlakuSejak) ?>. <?= $saklarHidup ? 'Sedang dipakai.' : 'Tidak dipakai selama saklar mati.' ?></p>
             <?php endif; ?>

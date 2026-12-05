@@ -107,9 +107,9 @@ Saat saklar `presensi_jendela_wajib` hidup, sesi yang melewati batas ditutup dan
 
 ## Pagar ALPA lama
 
-Saklar `presensi_jendela_wajib` yang berubah dari mati ke hidup menyimpan `presensi_jendela_berlaku_sejak` = hari itu. Selama saklar hidup, syarat izin hanya menghitung baris `ALPA` pada tanggal itu dan sesudahnya. ALPA PKPPS dan ALPA yang diinput manual ikut terhitung bila tanggalnya sudah lewat tanggal mulai, karena keduanya tersimpan di tabel `presensi` yang sama. Sebelum tanggal mulai, ketiganya (jam jadwal, PKPPS, dan input manual) tidak masuk hitungan. Rekap tetap menampilkan angka lama. Untuk tanggal sebelum tanggal mulai, keterangannya: dihitung dengan aturan jam jadwal. Tidak ada penghapusan baris.
+Saklar `presensi_jendela_wajib` yang berubah dari mati ke hidup menyimpan `presensi_jendela_berlaku_sejak` = hari berikutnya. Tanggal presensi hanya menyimpan hari, tidak menyimpan jam penulisan, dan pembaruan baris lama tidak mengubah waktu buatnya. Karena itu seluruh hari penghidupan berada di luar pagar: ALPA aturan jam jadwal yang sudah tertulis pagi itu tidak ikut terhitung. ALPA sesi, PKPPS, dan input manual mulai terhitung keesokan harinya. Sebelum tanggal mulai, ketiganya tidak masuk hitungan. Rekap tetap menampilkan angka lama. Untuk tanggal sebelum tanggal mulai, keterangannya: dihitung dengan aturan jam jadwal. Tidak ada penghapusan baris.
 
-Mematikan saklar membuat tanggal mulai tidak dipakai: hitungan kembali memakai seluruh ALPA. Menghidupkannya lagi mencatat tanggal baru. ALPA yang tertulis saat saklar sempat mati, dan semua ALPA sebelum hari penghidupan yang baru, tetap ada di tabel tetapi tidak masuk syarat izin.
+Mematikan saklar membuat tanggal mulai tidak dipakai: hitungan kembali memakai seluruh ALPA. Menghidupkannya lagi mencatat hari berikutnya yang baru. ALPA pada hari penghidupan yang lama, ALPA yang tertulis saat saklar sempat mati, dan semua ALPA sebelum hari berikutnya yang baru, tetap ada di tabel tetapi tidak masuk syarat izin.
 
 ## Login awal
 

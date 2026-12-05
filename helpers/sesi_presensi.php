@@ -519,7 +519,7 @@ function sesi_presensi_simpan_saklar(PDO $pdo, bool $hidup, int $userId, string 
     save_setting($pdo, 'presensi_jendela_wajib_diubah_oleh', mb_substr(trim($userNama), 0, 120));
     save_setting($pdo, 'presensi_jendela_wajib_diubah_pada', date('Y-m-d H:i:s'));
     if (!$sebelumnyaHidup && $hidup) {
-        save_setting($pdo, 'presensi_jendela_berlaku_sejak', date('Y-m-d'));
+        save_setting($pdo, 'presensi_jendela_berlaku_sejak', date('Y-m-d', strtotime('+1 day')));
     }
 }
 
