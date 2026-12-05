@@ -150,6 +150,53 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'hapus
     exit;
 }
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'atur_petugas_jadwal') {
+    if (!column_exists($pdo, 'jadwal_kegiatan', 'petugas_user_id')) {
+        set_flash('error', 'Kolom petugas tetap belum ada. Jalankan migrasi 002.');
+        header('Location: ' . app_href('/jadwal/index.php?tab=daftar'));
+        exit;
+    }
+    require_once __DIR__ . '/../helpers/sesi_presensi.php';
+    $cekPetugas = sesi_presensi_petugas_id_sah($pdo, (int) ($_POST['petugas_user_id'] ?? 0));
+    if (!$cekPetugas['ok']) {
+        set_flash('error', (string) ($cekPetugas['pesan'] ?? 'Petugas tetap tidak valid.'));
+        header('Location: ' . app_href('/jadwal/index.php?tab=daftar'));
+        exit;
+    }
+    $rawIds = $_POST['ids'] ?? [];
+    if (!is_array($rawIds)) {
+        $rawIds = [];
+    }
+    $ids = [];
+    foreach ($rawIds as $raw) {
+        $sid = (int) $raw;
+        if ($sid > 0) {
+            $ids[$sid] = $sid;
+        }
+    }
+    $ids = array_values($ids);
+    if ($ids === []) {
+        set_flash('error', 'Slot jadwal tidak ditemukan.');
+        header('Location: ' . app_href('/jadwal/index.php?tab=daftar'));
+        exit;
+    }
+    $berubah = 0;
+    $stmtPetugas = $pdo->prepare('UPDATE jadwal_kegiatan SET petugas_user_id = :petugas WHERE id = :id');
+    foreach ($ids as $sid) {
+        if ($jadwalPembimbingScope && !jadwal_slot_owned_by_pembimbing($pdo, $sid, $pembimbingScopeId)) {
+            continue;
+        }
+        $stmtPetugas->execute([
+            'petugas' => $cekPetugas['id'],
+            'id' => $sid,
+        ]);
+        $berubah++;
+    }
+    set_flash($berubah > 0 ? 'success' : 'error', $berubah > 0 ? 'Petugas tetap disimpan.' : 'Tidak ada slot yang diubah.');
+    header('Location: ' . app_href('/jadwal/index.php?tab=daftar'));
+    exit;
+}
+
 if (isset($_GET['grup'])) {
     $g = strtolower(trim((string) $_GET['grup']));
     if (in_array($g, ['kegiatan', 'tingkatan', 'pembimbing'], true)) {
@@ -186,7 +233,17 @@ if (!in_array($panelOpen, ['kegiatan', 'jadwal'], true)) {
     $panelOpen = '';
 }
 $preselectKegiatanId = (int) ($_GET['kegiatan_id'] ?? 0);
-$jadwalListSql = "SELECT j.id, j.kegiatan_id, j.pembimbing_id, j.tingkatan, j.hari_ke, j.jam_mulai, j.jam_selesai, j.tempat, k.nama_kegiatan, COALESCE(k.kategori_kegiatan, 'TAALIM') AS kategori_kegiatan, COALESCE(p.nama_pembimbing, '-') AS nama_pembimbing FROM jadwal_kegiatan j INNER JOIN kegiatan k ON k.id = j.kegiatan_id LEFT JOIN pembimbing p ON p.id = j.pembimbing_id";
+$jadwalPunyaPetugas = column_exists($pdo, 'jadwal_kegiatan', 'petugas_user_id');
+$petugasPresensiList = [];
+if ($jadwalPunyaPetugas) {
+    require_once __DIR__ . '/../helpers/sesi_presensi.php';
+    $petugasPresensiList = sesi_presensi_daftar_petugas($pdo);
+}
+$sqlPetugas = $jadwalPunyaPetugas
+    ? ', j.petugas_user_id, COALESCE(u.nama, "") AS petugas_nama'
+    : '';
+$sqlPetugasJoin = $jadwalPunyaPetugas ? ' LEFT JOIN users u ON u.id = j.petugas_user_id' : '';
+$jadwalListSql = "SELECT j.id, j.kegiatan_id, j.pembimbing_id, j.tingkatan, j.hari_ke, j.jam_mulai, j.jam_selesai, j.tempat, k.nama_kegiatan, COALESCE(k.kategori_kegiatan, 'TAALIM') AS kategori_kegiatan, COALESCE(p.nama_pembimbing, '-') AS nama_pembimbing{$sqlPetugas} FROM jadwal_kegiatan j INNER JOIN kegiatan k ON k.id = j.kegiatan_id LEFT JOIN pembimbing p ON p.id = j.pembimbing_id{$sqlPetugasJoin}";
 if ($jadwalPembimbingScope && $pembimbingScopeId > 0) {
     $stJadwal = $pdo->prepare($jadwalListSql . ' WHERE j.pembimbing_id = :pb ORDER BY k.nama_kegiatan ASC, j.hari_ke ASC, j.jam_mulai ASC, j.tingkatan ASC');
     $stJadwal->execute(['pb' => $pembimbingScopeId]);

@@ -1,0 +1,169 @@
+<?php
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../helpers/app.php';
+require_once __DIR__ . '/../helpers/sesi_presensi.php';
+
+require_roles(['admin', 'pengurus', 'petugas_absensi']);
+
+$role = strtolower((string) ($_SESSION['user']['role'] ?? ''));
+$superAdmin = function_exists('is_super_admin') && is_super_admin();
+if (!sesi_presensi_boleh_membuka($role, $superAdmin)) {
+    set_flash('error', 'Halaman jendela presensi hanya untuk petugas absensi, pengurus, dan admin.');
+    header('Location: ' . app_href('/dashboard.php'));
+    exit;
+}
+
+$userId = (int) ($_SESSION['user']['id'] ?? 0);
+$userNama = trim((string) ($_SESSION['user']['nama'] ?? ''));
+$tanggal = date('Y-m-d');
+$hariKe = (int) date('N');
+$hariLabel = [1 => 'Senin', 2 => 'Selasa', 3 => 'Rabu', 4 => 'Kamis', 5 => 'Jumat', 6 => 'Sabtu', 7 => 'Minggu'][$hariKe] ?? '';
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $aksi = trim((string) ($_POST['action'] ?? ''));
+    if ($aksi === 'buka') {
+        $hasil = sesi_presensi_buka(
+            $pdo,
+            (int) ($_POST['jadwal_kegiatan_id'] ?? 0),
+            $tanggal,
+            $userId,
+            $userNama,
+            $role,
+            $superAdmin,
+            trim((string) ($_POST['alasan_pengganti'] ?? ''))
+        );
+        set_flash($hasil['ok'] ? 'success' : 'error', (string) ($hasil['pesan'] ?? ''));
+    } elseif ($aksi === 'tutup') {
+        $hasil = sesi_presensi_tutup($pdo, (int) ($_POST['sesi_id'] ?? 0), $userId);
+        set_flash($hasil['ok'] ? 'success' : 'error', (string) ($hasil['pesan'] ?? ''));
+    }
+    header('Location: ' . app_href('/presensi/jendela.php'));
+    exit;
+}
+
+$siap = sesi_presensi_siap($pdo);
+$slot = [];
+if ($siap) {
+    $stmt = $pdo->prepare('
+        SELECT j.id, j.tingkatan, j.jam_mulai, j.jam_selesai, j.petugas_user_id,
+               k.nama_kegiatan,
+               COALESCE(u.nama, "") AS petugas_nama,
+               s.id AS sesi_id, s.status AS sesi_status, s.dibuka_oleh_nama, s.dibuka_pada,
+               s.pengganti, s.alasan_pengganti, s.batas_tutup, s.ditutup_pada, s.tutup_otomatis
+        FROM jadwal_kegiatan j
+        INNER JOIN kegiatan k ON k.id = j.kegiatan_id AND k.is_active = 1
+        LEFT JOIN users u ON u.id = j.petugas_user_id
+        LEFT JOIN sesi_presensi s ON s.jadwal_kegiatan_id = j.id AND s.tanggal = :tanggal
+        WHERE (j.hari_ke = 0 OR j.hari_ke = :hari)
+          AND UPPER(COALESCE(k.kategori_kegiatan, "TAALIM")) <> "EXTRA"
+        ORDER BY j.jam_mulai ASC, k.nama_kegiatan ASC, j.tingkatan ASC
+    ');
+    $stmt->execute(['tanggal' => $tanggal, 'hari' => $hariKe]);
+    $slot = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+}
+
+$pageTitle = 'Jendela presensi';
+require_once __DIR__ . '/../includes/header.php';
+$saklarHidup = sesi_presensi_jendela_wajib($pdo);
+$sekarang = time();
+?>
+<div class="container-fluid py-3" style="max-width:960px">
+    <h1 class="h4 mb-1">Jendela presensi</h1>
+    <p class="text-muted small mb-3">
+        <?= htmlspecialchars($hariLabel) ?>, <?= htmlspecialchars($tanggal) ?>.
+        Satu baris jadwal untuk satu tingkatan adalah satu sesi.
+        <?php if ($saklarHidup): ?>
+            Saklar jendela wajib hidup: scan ditolak bila sesi tidak terbuka atau sudah lewat batas.
+        <?php else: ?>
+            Saklar jendela wajib mati: scan masih mengikuti jam jadwal.
+        <?php endif; ?>
+        PKPPS dan kegiatan khusus tetap mengikuti jamnya sendiri.
+    </p>
+    <p class="mb-3"><a href="<?= htmlspecialchars(app_href('/presensi/scan.php')) ?>">Buka scan</a></p>
+
+    <?php if (!$siap): ?>
+        <div class="alert alert-warning">Tabel sesi belum ada. Jalankan migrasi 002 di ruang latihan.</div>
+    <?php elseif ($slot === []): ?>
+        <div class="alert alert-light border">Tidak ada jadwal kegiatan untuk hari ini.</div>
+    <?php else: ?>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle">
+                <thead>
+                    <tr>
+                        <th>Kegiatan</th>
+                        <th>Tingkatan</th>
+                        <th>Jam jadwal</th>
+                        <th>Petugas tetap</th>
+                        <th>Sesi</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                <?php foreach ($slot as $baris): ?>
+                    <?php
+                    $sesiId = (int) ($baris['sesi_id'] ?? 0);
+                    $status = (string) ($baris['sesi_status'] ?? '');
+                    $batas = strtotime((string) ($baris['batas_tutup'] ?? ''));
+                    $lewat = $status === 'terbuka' && $batas !== false && $sekarang > $batas;
+                    $petugasId = (int) ($baris['petugas_user_id'] ?? 0);
+                    $perluAlasan = $petugasId > 0 && $petugasId !== $userId;
+                    if ($sesiId <= 0) {
+                        $label = 'Tidak tercatat';
+                    } elseif ($lewat) {
+                        $label = 'Lewat batas';
+                    } elseif ($status === 'terbuka') {
+                        $label = 'Terbuka';
+                    } else {
+                        $label = 'Ditutup';
+                    }
+                    ?>
+                    <tr>
+                        <td><?= htmlspecialchars((string) $baris['nama_kegiatan']) ?></td>
+                        <td><?= htmlspecialchars((string) $baris['tingkatan']) ?></td>
+                        <td class="text-nowrap"><?= htmlspecialchars(substr((string) $baris['jam_mulai'], 0, 5)) ?>–<?= htmlspecialchars(substr((string) $baris['jam_selesai'], 0, 5)) ?></td>
+                        <td><?= $petugasId > 0 ? htmlspecialchars((string) $baris['petugas_nama']) : '—' ?></td>
+                        <td>
+                            <div><?= htmlspecialchars($label) ?></div>
+                            <?php if ($sesiId > 0): ?>
+                                <div class="small text-muted">
+                                    Dibuka <?= htmlspecialchars((string) ($baris['dibuka_oleh_nama'] ?? '')) ?>
+                                    <?= htmlspecialchars(substr((string) ($baris['dibuka_pada'] ?? ''), 11, 5)) ?>
+                                    <?php if ((int) ($baris['pengganti'] ?? 0) === 1): ?>
+                                        · pengganti: <?= htmlspecialchars((string) ($baris['alasan_pengganti'] ?? '')) ?>
+                                    <?php endif; ?>
+                                    <?php if ($status === 'terbuka' || $lewat): ?>
+                                        · batas <?= htmlspecialchars(substr((string) ($baris['batas_tutup'] ?? ''), 11, 5)) ?>
+                                    <?php endif; ?>
+                                </div>
+                            <?php endif; ?>
+                        </td>
+                        <td class="text-end">
+                            <?php if ($sesiId <= 0): ?>
+                                <form method="post" class="d-flex flex-column gap-1">
+                                    <input type="hidden" name="action" value="buka">
+                                    <input type="hidden" name="jadwal_kegiatan_id" value="<?= (int) $baris['id'] ?>">
+                                    <?php if ($perluAlasan): ?>
+                                        <input type="text" name="alasan_pengganti" class="form-control form-control-sm" maxlength="255" required placeholder="Alasan pengganti">
+                                    <?php endif; ?>
+                                    <button type="submit" class="btn btn-success btn-sm">Buka</button>
+                                </form>
+                            <?php elseif ($status === 'terbuka'): ?>
+                                <form method="post">
+                                    <input type="hidden" name="action" value="tutup">
+                                    <input type="hidden" name="sesi_id" value="<?= $sesiId ?>">
+                                    <button type="submit" class="btn btn-outline-danger btn-sm">Tutup</button>
+                                </form>
+                            <?php endif; ?>
+                        </td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    <?php endif; ?>
+</div>
+<?php require_once __DIR__ . '/../includes/footer.php'; ?>

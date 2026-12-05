@@ -114,8 +114,21 @@ declare(strict_types=1);
             $hijri = akademik_hijri_ym_untuk_masehi($pdo, $tanggal);
             pkpps_ensure_schema($pdo);
             $kegiatan = activity_for_pkpps_santri($pdo, (int) $santri['id'], $tanggal, $jam);
+            $jendelaWajib = false;
             if (!$kegiatan) {
-                $kegiatan = activity_for_tingkatan($pdo, (string) ($santri['tingkatan'] ?? ''), $tanggal, $jam);
+                require_once __DIR__ . '/sesi_presensi.php';
+                $jendelaWajib = sesi_presensi_jendela_wajib($pdo);
+                if ($jendelaWajib) {
+                    $cariSesi = sesi_presensi_cari_scan($pdo, (string) ($santri['tingkatan'] ?? ''), $tanggal, $jam);
+                    if (($cariSesi['tolak'] ?? '') !== '') {
+                        $resultType = 'warning';
+                        $resultMessage = (string) $cariSesi['tolak'];
+                        goto end_scan_process;
+                    }
+                    $kegiatan = $cariSesi['kegiatan'] ?? null;
+                } else {
+                    $kegiatan = activity_for_tingkatan($pdo, (string) ($santri['tingkatan'] ?? ''), $tanggal, $jam);
+                }
             }
             $modeLiburAktif = akademik_libur_presensi_mode_aktif_di_tanggal($pdo, $tanggal);
             if ($liburP !== null && akademik_blokir_presensi_libur($pdo)) {
@@ -153,6 +166,8 @@ declare(strict_types=1);
                     $jamShort = substr($jam, 0, 5);
                     if ($modeLiburAktif !== null) {
                         $resultMessage = 'Kartu terbaca. Hari libur akademik: ' . ($liburP['nama'] ?? 'Libur') . ' — mode saat libur: ' . akademik_libur_presensi_mode_label($pdo) . '.';
+                    } elseif (!empty($jendelaWajib)) {
+                        $resultMessage = 'Kartu terbaca. Jendela presensi belum dibuka petugas untuk tingkatan ' . $tingkatanSantri . '.';
                     } else {
                         $pkppsLabel = pkpps_tingkatan_nama_for_santri($pdo, (int) $santri['id']);
                         $resultMessage = 'Kartu terbaca. Tidak ada jadwal aktif untuk tingkatan ' . $tingkatanSantri . ' pukul ' . $jamShort . '.';
@@ -207,6 +222,20 @@ declare(strict_types=1);
             $kegiatanId = isset($kegiatan['id']) ? (int) $kegiatan['id'] : null;
             $jadwalId = isset($kegiatan['jadwal_kegiatan_id']) ? (int) $kegiatan['jadwal_kegiatan_id'] : 0;
             $pkppsJadwalId = isset($kegiatan['pkpps_jadwal_id']) ? (int) $kegiatan['pkpps_jadwal_id'] : 0;
+            if (!$jendelaWajib && function_exists('sesi_presensi_jendela_wajib')) {
+                $jendelaWajib = sesi_presensi_jendela_wajib($pdo);
+            }
+            if ($jendelaWajib && $jadwalId > 0 && $pkppsJadwalId <= 0) {
+                if (!function_exists('sesi_presensi_scan_diizinkan')) {
+                    require_once __DIR__ . '/sesi_presensi.php';
+                }
+                $izinSesi = sesi_presensi_scan_diizinkan($pdo, $jadwalId, $tanggal, $jam);
+                if (empty($izinSesi['diizinkan'])) {
+                    $resultType = 'warning';
+                    $resultMessage = (string) ($izinSesi['alasan'] ?? 'Sesi belum dibuka petugas.');
+                    goto end_scan_process;
+                }
+            }
             ensure_presensi_jadwal_column($pdo);
             $lateThreshold = (int) app_setting($pdo, 'batas_telat_menit', '15');
             $catatan = presensi_scan_catatan_telat(

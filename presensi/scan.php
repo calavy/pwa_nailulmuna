@@ -111,6 +111,16 @@ $canBersihkanPresensi = !$pbPortalScan && user_can_hapus_presensi_admin();
             <a href="<?= htmlspecialchars($scanBackUrl) ?>"><i class="fa-solid fa-arrow-left me-1"></i> <?= htmlspecialchars($scanBackLabel) ?></a>
         </div>
         <strong class="small"><?= $pbPortalScan ? 'Presensi · Portal Pembimbing' : 'Scan Presensi' ?></strong>
+        <?php
+        $scanRole = strtolower((string) ($_SESSION['user']['role'] ?? ''));
+        $bolehJendela = !$pbPortalScan && (
+            (function_exists('is_super_admin') && is_super_admin())
+            || in_array($scanRole, ['admin', 'pengurus', 'petugas_absensi'], true)
+        );
+        ?>
+        <?php if ($bolehJendela): ?>
+            <a class="small" href="<?= htmlspecialchars(app_href('/presensi/jendela.php')) ?>">Jendela</a>
+        <?php endif; ?>
         <span id="scan-status-badge" class="presensi-scan-status is-waiting">Menyiapkan…</span>
     </header>
 

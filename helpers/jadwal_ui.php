@@ -1316,7 +1316,9 @@ function jadwal_simpan_perubahan_massal(
     ?string $tempat,
     array $tingkatanDipilih,
     array $hariDipilih,
-    int $auditUserId
+    int $auditUserId,
+    bool $simpanPetugas = false,
+    ?int $petugasUserId = null
 ): array {
     if ($anchorId <= 0 || $kegiatanId <= 0) {
         return ['ok' => false, 'message' => 'Data jadwal tidak valid.', 'updated' => 0, 'created' => 0, 'deleted' => 0];
@@ -1386,16 +1388,20 @@ function jadwal_simpan_perubahan_massal(
 
     $beforeAudit = jadwal_kegiatan_audit_fetch($pdo, $anchorId);
 
+    $simpanPetugas = $simpanPetugas && column_exists($pdo, 'jadwal_kegiatan', 'petugas_user_id');
+    $sqlPetugasUpd = $simpanPetugas ? ', petugas_user_id = :petugas_user_id' : '';
+    $sqlPetugasCol = $simpanPetugas ? ', petugas_user_id' : '';
+    $sqlPetugasVal = $simpanPetugas ? ', :petugas_user_id' : '';
     $upd = $pdo->prepare('
         UPDATE jadwal_kegiatan
         SET kegiatan_id = :kegiatan_id, tingkatan = :tingkatan, hari_ke = :hari_ke,
             jam_mulai = :jam_mulai, jam_selesai = :jam_selesai,
-            pembimbing_id = :pembimbing_id, tempat = :tempat
+            pembimbing_id = :pembimbing_id, tempat = :tempat' . $sqlPetugasUpd . '
         WHERE id = :id
     ');
     $ins = $pdo->prepare('
-        INSERT INTO jadwal_kegiatan (kegiatan_id, tingkatan, hari_ke, jam_mulai, jam_selesai, pembimbing_id, tempat)
-        VALUES (:kegiatan_id, :tingkatan, :hari_ke, :jam_mulai, :jam_selesai, :pembimbing_id, :tempat)
+        INSERT INTO jadwal_kegiatan (kegiatan_id, tingkatan, hari_ke, jam_mulai, jam_selesai, pembimbing_id, tempat' . $sqlPetugasCol . ')
+        VALUES (:kegiatan_id, :tingkatan, :hari_ke, :jam_mulai, :jam_selesai, :pembimbing_id, :tempat' . $sqlPetugasVal . ')
     ');
 
     $updated = 0;
@@ -1414,6 +1420,9 @@ function jadwal_simpan_perubahan_massal(
             'pembimbing_id' => $pembimbingId,
             'tempat' => $tempat,
         ];
+        if ($simpanPetugas) {
+            $payload['petugas_user_id'] = $petugasUserId;
+        }
         if (isset($existingByKey[$key])) {
             $upd->execute($payload + ['id' => $existingByKey[$key]]);
             $usedIds[(int) $existingByKey[$key]] = true;

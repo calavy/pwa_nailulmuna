@@ -73,6 +73,32 @@ $pem = trim((string) ($item['nama_pembimbing'] ?? ''));
             <?php endif; ?>
         </td>
     <?php endif; ?>
+    <?php if (!empty($jadwalPunyaPetugas) && $editId > 0): ?>
+        <td class="small">
+            <select name="petugas_user_id" class="form-select form-select-sm" form="form-petugas-<?= $editId ?>" aria-label="Petugas tetap">
+                <option value="0">Belum ditentukan</option>
+                <?php foreach (($petugasPresensiList ?? []) as $petugas): ?>
+                    <option value="<?= (int) $petugas['id'] ?>" <?= (int) ($item['petugas_user_id'] ?? 0) === (int) $petugas['id'] ? 'selected' : '' ?>><?= htmlspecialchars((string) $petugas['nama']) ?></option>
+                <?php endforeach; ?>
+            </select>
+            <button type="submit" class="btn btn-outline-success btn-sm py-0 px-2 mt-1" form="form-petugas-<?= $editId ?>">Simpan</button>
+        </td>
+        <?php
+        if (!isset($jadwalFormPetugasHtml)) {
+            $jadwalFormPetugasHtml = '';
+        }
+        $hiddenIds = '';
+        foreach ($mergeIds as $mid) {
+            if ($mid > 0) {
+                $hiddenIds .= '<input type="hidden" name="ids[]" value="' . $mid . '">';
+            }
+        }
+        $jadwalFormPetugasHtml .= '<form id="form-petugas-' . $editId . '" method="post" class="d-none">'
+            . '<input type="hidden" name="action" value="atur_petugas_jadwal">'
+            . $hiddenIds
+            . '</form>';
+        ?>
+    <?php endif; ?>
     <?php if (!empty($columnLayout['waktu'])): ?>
         <td class="text-nowrap small font-monospace js-time-24">
             <span class="jadwal-peta-waktu"><?= htmlspecialchars(jadwal_jam_ringkas($item)) ?></span>

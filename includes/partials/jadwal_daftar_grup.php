@@ -17,7 +17,10 @@ $katDotClass = $viewKat === 'jamaah' ? 'jadwal-kat-dot--jamaah' : 'jadwal-kat-do
 $pdo = $pdo ?? null;
 $useHariJam = in_array($tampilanGrup, ['kegiatan', 'pembimbing'], true);
 $columnLayout = jadwal_daftar_kolom_layout($viewKat, $tampilanGrup);
-$colspanTotal = jadwal_daftar_kolom_total($columnLayout);
+$jadwalPunyaPetugas = !empty($jadwalPunyaPetugas);
+$petugasPresensiList = $petugasPresensiList ?? [];
+$colspanTotal = jadwal_daftar_kolom_total($columnLayout) + ($jadwalPunyaPetugas ? 1 : 0);
+$jadwalFormPetugasHtml = '';
 
 /**
  * @param array<int, array<string, list<array<string, mixed>>>>|array<int, list<array<string, mixed>>> $grupContent
@@ -70,6 +73,7 @@ $flattenGrupItems = static function (array $grupContent) use ($useHariJam): arra
                         <?php if (!empty($columnLayout['tingkatan'])): ?><th>Tingkatan</th><?php endif; ?>
                         <?php if (!empty($columnLayout['hari'])): ?><th>Hari</th><?php endif; ?>
                         <?php if (!empty($columnLayout['pembimbing'])): ?><th>Pembimbing</th><?php endif; ?>
+                        <?php if ($jadwalPunyaPetugas): ?><th>Petugas tetap</th><?php endif; ?>
                         <?php if (!empty($columnLayout['waktu'])): ?><th>Waktu</th><?php endif; ?>
                         <th class="text-end">Aksi</th>
                     </tr>
@@ -104,6 +108,7 @@ $flattenGrupItems = static function (array $grupContent) use ($useHariJam): arra
             </table>
         </div>
     </form>
+    <?= $jadwalFormPetugasHtml ?>
 
     <script>
     (function () {

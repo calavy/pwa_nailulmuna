@@ -137,6 +137,18 @@ function jadwal_handle_tambah_jadwal(PDO $pdo, int $auditUserId, bool $jadwalPem
     $tempatJadwal = $tempatJadwal !== '' ? $tempatJadwal : null;
 
     $pembimbingIdPost = (int) ($_POST['pembimbing_id'] ?? 0) ?: null;
+    $simpanPetugas = column_exists($pdo, 'jadwal_kegiatan', 'petugas_user_id');
+    $petugasUserId = null;
+    if ($simpanPetugas) {
+        require_once __DIR__ . '/sesi_presensi.php';
+        $cekPetugas = sesi_presensi_petugas_id_sah($pdo, (int) ($_POST['petugas_user_id'] ?? 0));
+        if (!$cekPetugas['ok']) {
+            set_flash('error', (string) ($cekPetugas['pesan'] ?? 'Petugas tetap tidak valid.'));
+            header('Location: ' . app_href('/jadwal/index.php?panel=jadwal'));
+            exit;
+        }
+        $petugasUserId = $cekPetugas['id'];
+    }
     if ($jadwalPembimbingScope) {
         if ($pembimbingScopeId <= 0) {
             set_flash('error', 'Akun login belum terhubung ke data pembimbing.');
@@ -163,9 +175,11 @@ function jadwal_handle_tambah_jadwal(PDO $pdo, int $auditUserId, bool $jadwalPem
         }
     }
 
+    $sqlPetugasCol = $simpanPetugas ? ', petugas_user_id' : '';
+    $sqlPetugasVal = $simpanPetugas ? ', :petugas_user_id' : '';
     $insert = $pdo->prepare('
-        INSERT INTO jadwal_kegiatan (kegiatan_id, tingkatan, hari_ke, jam_mulai, jam_selesai, pembimbing_id, tempat)
-        VALUES (:kegiatan_id, :tingkatan, :hari_ke, :jam_mulai, :jam_selesai, :pembimbing_id, :tempat)
+        INSERT INTO jadwal_kegiatan (kegiatan_id, tingkatan, hari_ke, jam_mulai, jam_selesai, pembimbing_id, tempat' . $sqlPetugasCol . ')
+        VALUES (:kegiatan_id, :tingkatan, :hari_ke, :jam_mulai, :jam_selesai, :pembimbing_id, :tempat' . $sqlPetugasVal . ')
     ');
     $created = 0;
     $createdIds = [];
@@ -179,7 +193,7 @@ function jadwal_handle_tambah_jadwal(PDO $pdo, int $auditUserId, bool $jadwalPem
                 'jam_selesai' => $jamSelesai,
                 'pembimbing_id' => $pembimbingIdPost,
                 'tempat' => $tempatJadwal,
-            ]);
+            ] + ($simpanPetugas ? ['petugas_user_id' => $petugasUserId] : []));
             $newId = (int) $pdo->lastInsertId();
             if ($newId > 0) {
                 $createdIds[] = $newId;

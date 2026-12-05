@@ -67,6 +67,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     $tempatVal = trim((string) ($_POST['tempat'] ?? ''));
     $tempatVal = $tempatVal !== '' ? $tempatVal : null;
+    $simpanPetugas = column_exists($pdo, 'jadwal_kegiatan', 'petugas_user_id');
+    $petugasUserId = null;
+    if ($simpanPetugas) {
+        require_once __DIR__ . '/../helpers/sesi_presensi.php';
+        $cekPetugas = sesi_presensi_petugas_id_sah($pdo, (int) ($_POST['petugas_user_id'] ?? 0));
+        if (!$cekPetugas['ok']) {
+            set_flash('error', (string) ($cekPetugas['pesan'] ?? 'Petugas tetap tidak valid.'));
+            header('Location: ' . app_rewrite_internal_url('/jadwal/edit.php?id=' . $id));
+            exit;
+        }
+        $petugasUserId = $cekPetugas['id'];
+    }
 
     $result = jadwal_simpan_perubahan_massal(
         $pdo,
@@ -79,7 +91,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $tempatVal,
         $tingkatanDipilih,
         $hariDipilih,
-        $auditUserId
+        $auditUserId,
+        $simpanPetugas,
+        $petugasUserId
     );
     set_flash($result['ok'] ? 'success' : 'error', (string) ($result['message'] ?? ''));
     header('Location: ' . app_href($result['ok'] ? '/jadwal/index.php' : '/jadwal/edit.php?id=' . $id));
@@ -93,6 +107,11 @@ array_unshift($tingkatanList, 'Semua Tingkatan');
 $pembimbingList = table_exists($pdo, 'pembimbing')
     ? $pdo->query('SELECT id, nama_pembimbing, nip FROM pembimbing ORDER BY ' . pembimbing_list_order_sql(''))->fetchAll()
     : [];
+$petugasPresensiList = [];
+if (column_exists($pdo, 'jadwal_kegiatan', 'petugas_user_id')) {
+    require_once __DIR__ . '/../helpers/sesi_presensi.php';
+    $petugasPresensiList = sesi_presensi_daftar_petugas($pdo);
+}
 $kegiatanList = $pdo->query('SELECT id, nama_kegiatan, COALESCE(kategori_kegiatan, "TAALIM") AS kategori_kegiatan FROM kegiatan ORDER BY nama_kegiatan ASC')->fetchAll();
 $hari = [0 => 'Setiap Hari', 1 => 'Senin', 2 => 'Selasa', 3 => 'Rabu', 4 => 'Kamis', 5 => 'Jumat', 6 => 'Sabtu', 7 => 'Minggu'];
 $siblingSlots = jadwal_slot_sejenis($pdo, $id);
@@ -222,6 +241,18 @@ require_once __DIR__ . '/../includes/header.php';
                         <option value="<?= (int) $p['id'] ?>" <?= (int) $jadwal['pembimbing_id'] === (int) $p['id'] ? 'selected' : '' ?>><?= htmlspecialchars($p['nama_pembimbing']) ?></option>
                     <?php endforeach; ?>
                 </select>
+            </div>
+            <?php endif; ?>
+            <?php if ($petugasPresensiList !== [] || column_exists($pdo, 'jadwal_kegiatan', 'petugas_user_id')): ?>
+            <div class="col-md-6">
+                <label class="form-label">Petugas absensi tetap</label>
+                <select name="petugas_user_id" class="form-select">
+                    <option value="0">Belum ditentukan</option>
+                    <?php foreach ($petugasPresensiList as $petugas): ?>
+                        <option value="<?= (int) $petugas['id'] ?>" <?= (int) ($jadwal['petugas_user_id'] ?? 0) === (int) $petugas['id'] ? 'selected' : '' ?>><?= htmlspecialchars((string) $petugas['nama']) ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <div class="form-text">Yang membuka jendela orang lain dicatat sebagai pengganti.</div>
             </div>
             <?php endif; ?>
             <div class="col-12 d-flex flex-wrap gap-2">

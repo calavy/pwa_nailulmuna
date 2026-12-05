@@ -31,7 +31,154 @@ function sesi_presensi_boleh_membuka(string $role, bool $superAdmin = false): bo
         return true;
     }
 
-    return in_array($role, ['petugas_absensi', 'pengurus', 'admin'], true);
+    return in_array(strtolower(trim($role)), ['petugas_absensi', 'pengurus', 'admin'], true);
+}
+
+/**
+ * Petugas tetap pada jadwal: kosong, atau pengguna dengan peran pembuka.
+ *
+ * @return array{ok:bool,id:?int,pesan:string}
+ */
+function sesi_presensi_petugas_id_sah(PDO $pdo, int $userId): array
+{
+    if ($userId <= 0) {
+        return ['ok' => true, 'id' => null, 'pesan' => ''];
+    }
+    if (!table_exists($pdo, 'users')) {
+        return ['ok' => false, 'id' => null, 'pesan' => 'Tabel pengguna tidak ada.'];
+    }
+    $stmt = $pdo->prepare('SELECT id, role FROM users WHERE id = :id LIMIT 1');
+    $stmt->execute(['id' => $userId]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!is_array($row)) {
+        return ['ok' => false, 'id' => null, 'pesan' => 'Petugas tetap tidak ditemukan.'];
+    }
+    if (!sesi_presensi_boleh_membuka((string) ($row['role'] ?? ''), false)) {
+        return ['ok' => false, 'id' => null, 'pesan' => 'Petugas tetap harus petugas absensi, pengurus, atau admin.'];
+    }
+
+    return ['ok' => true, 'id' => $userId, 'pesan' => ''];
+}
+
+/**
+ * @return list<array{id:int,nama:string,role:string}>
+ */
+function sesi_presensi_daftar_petugas(PDO $pdo): array
+{
+    if (!table_exists($pdo, 'users')) {
+        return [];
+    }
+    $rows = $pdo->query('
+        SELECT id, nama, role
+        FROM users
+        WHERE role IN ("petugas_absensi", "pengurus", "admin")
+        ORDER BY role ASC, nama ASC
+    ')->fetchAll(PDO::FETCH_ASSOC) ?: [];
+    $out = [];
+    foreach ($rows as $row) {
+        $id = (int) ($row['id'] ?? 0);
+        if ($id <= 0) {
+            continue;
+        }
+        $out[] = [
+            'id' => $id,
+            'nama' => trim((string) ($row['nama'] ?? '')),
+            'role' => (string) ($row['role'] ?? ''),
+        ];
+    }
+
+    return $out;
+}
+
+/**
+ * Saat saklar hidup: kegiatan santri diambil dari sesi terbuka yang cocok dengan tingkatannya.
+ * PKPPS dan kegiatan khusus tidak lewat fungsi ini.
+ *
+ * @return array{kegiatan:?array<string,mixed>,tolak:string}
+ */
+function sesi_presensi_cari_scan(PDO $pdo, string $tingkatan, string $tanggal, string $jam): array
+{
+    $kosong = ['kegiatan' => null, 'tolak' => ''];
+    if (!sesi_presensi_siap($pdo) || !sesi_presensi_tanggal_sah($tanggal)) {
+        return ['kegiatan' => null, 'tolak' => 'Tabel sesi belum ada. Jalankan migrasi 002.'];
+    }
+    $stmt = $pdo->prepare('
+        SELECT k.id, k.nama_kegiatan,
+               COALESCE(k.kategori_kegiatan, "TAALIM") AS kategori_kegiatan,
+               j.id AS jadwal_kegiatan_id, j.tingkatan, j.jam_mulai, j.jam_selesai, j.tempat,
+               s.batas_tutup, s.dibuka_pada
+        FROM sesi_presensi s
+        INNER JOIN jadwal_kegiatan j ON j.id = s.jadwal_kegiatan_id
+        INNER JOIN kegiatan k ON k.id = j.kegiatan_id AND k.is_active = 1
+        WHERE s.tanggal = :tanggal
+          AND s.status = "terbuka"
+          AND (j.tingkatan = :tingkatan OR j.tingkatan = "Semua Tingkatan")
+    ');
+    $stmt->execute([
+        'tanggal' => $tanggal,
+        'tingkatan' => $tingkatan,
+    ]);
+    $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+    if ($rows === []) {
+        return $kosong;
+    }
+    $saat = strtotime($tanggal . ' ' . substr(trim($jam), 0, 8));
+    $dalam = [];
+    $lewat = [];
+    foreach ($rows as $row) {
+        $batas = strtotime((string) ($row['batas_tutup'] ?? ''));
+        if ($saat !== false && $batas !== false && $saat > $batas) {
+            $lewat[] = $row;
+            continue;
+        }
+        $dalam[] = $row;
+    }
+    if ($dalam === []) {
+        return ['kegiatan' => null, 'tolak' => 'Sesi melewati batas.'];
+    }
+    usort($dalam, static function (array $a, array $b) use ($tingkatan, $jam): int {
+        $tepatA = strcasecmp(trim((string) ($a['tingkatan'] ?? '')), trim($tingkatan)) === 0 ? 0 : 1;
+        $tepatB = strcasecmp(trim((string) ($b['tingkatan'] ?? '')), trim($tingkatan)) === 0 ? 0 : 1;
+        if ($tepatA !== $tepatB) {
+            return $tepatA <=> $tepatB;
+        }
+        $slotA = sesi_presensi_jam_di_slot($jam, (string) ($a['jam_mulai'] ?? ''), (string) ($a['jam_selesai'] ?? '')) ? 0 : 1;
+        $slotB = sesi_presensi_jam_di_slot($jam, (string) ($b['jam_mulai'] ?? ''), (string) ($b['jam_selesai'] ?? '')) ? 0 : 1;
+        if ($slotA !== $slotB) {
+            return $slotA <=> $slotB;
+        }
+
+        return strcmp((string) ($b['dibuka_pada'] ?? ''), (string) ($a['dibuka_pada'] ?? ''));
+    });
+    $pilih = $dalam[0];
+
+    return [
+        'kegiatan' => [
+            'id' => (int) ($pilih['id'] ?? 0),
+            'nama_kegiatan' => (string) ($pilih['nama_kegiatan'] ?? ''),
+            'kategori_kegiatan' => (string) ($pilih['kategori_kegiatan'] ?? 'TAALIM'),
+            'jadwal_kegiatan_id' => (int) ($pilih['jadwal_kegiatan_id'] ?? 0),
+            'jam_mulai' => (string) ($pilih['jam_mulai'] ?? ''),
+            'jam_selesai' => (string) ($pilih['jam_selesai'] ?? ''),
+            'tempat' => (string) ($pilih['tempat'] ?? ''),
+        ],
+        'tolak' => '',
+    ];
+}
+
+function sesi_presensi_jam_di_slot(string $jam, string $mulai, string $selesai): bool
+{
+    $jam = substr(trim($jam), 0, 8);
+    $mulai = substr(trim($mulai), 0, 8);
+    $selesai = substr(trim($selesai), 0, 8);
+    if ($jam === '' || $mulai === '' || $selesai === '') {
+        return false;
+    }
+    if ($selesai >= $mulai) {
+        return $jam >= $mulai && $jam <= $selesai;
+    }
+
+    return $jam >= $mulai || $jam <= $selesai;
 }
 
 /**

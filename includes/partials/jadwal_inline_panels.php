@@ -79,6 +79,17 @@ $showJadwal = $panelOpen === 'jadwal';
                     </select>
                 </div>
                 <?php endif; ?>
+                <?php if (!empty($petugasPresensiList) || !empty($jadwalPunyaPetugas)): ?>
+                <div class="col-md-6">
+                    <label class="form-label">Petugas absensi tetap</label>
+                    <select class="form-select" name="petugas_user_id">
+                        <option value="0">Belum ditentukan</option>
+                        <?php foreach (($petugasPresensiList ?? []) as $petugas): ?>
+                            <option value="<?= (int) $petugas['id'] ?>"><?= htmlspecialchars((string) $petugas['nama']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <?php endif; ?>
                 <div class="col-12">
                     <label class="form-label">Tingkatan (boleh banyak)</label>
                     <div id="jadwal-extra-hint" class="alert alert-info py-2 small d-none mb-2">Kegiatan Extra — otomatis <strong>Semua Tingkatan</strong> (semua santri boleh scan).</div>
