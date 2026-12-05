@@ -400,9 +400,16 @@ function rekap_keaktifan_hari_by_tingkatan(array $rows): array
  *   belum:list<array<string,mixed>>
  * }
  */
-function rekap_keaktifan_hari_detail_kelas(array $rows, string $tingkatan): array
+function rekap_keaktifan_hari_detail_kelas(array $rows, string $tingkatan, ?PDO $pdo = null): array
 {
     $tk = trim($tingkatan);
+    $jendela = false;
+    if ($pdo instanceof PDO) {
+        if (!function_exists('sesi_presensi_jendela_wajib')) {
+            require_once __DIR__ . '/sesi_presensi.php';
+        }
+        $jendela = sesi_presensi_jendela_wajib($pdo);
+    }
     /** @var array<int, array<string, mixed>> $bySid */
     $bySid = [];
     foreach ($rows as $r) {
@@ -422,12 +429,18 @@ function rekap_keaktifan_hari_detail_kelas(array $rows, string $tingkatan): arra
             $st = 'ALPA';
         }
         if (!isset($bySid[$sid])) {
+            $awal = 'ALPA';
+            if ($jendela && ($st === 'TIDAK TERCATAT' || $st === '')) {
+                $awal = 'tidak tercatat';
+            } elseif ($jendela && $st === 'TERBUKA') {
+                $awal = 'terbuka';
+            }
             $bySid[$sid] = [
                 'santri_id' => $sid,
                 'nama_santri' => (string) ($r['nama_santri'] ?? '-'),
                 'nis' => (string) ($r['nis'] ?? ''),
                 'hadir' => false,
-                'status' => 'ALPA',
+                'status' => $awal,
             ];
         }
         if ($st === 'HADIR') {

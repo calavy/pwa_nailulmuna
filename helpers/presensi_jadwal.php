@@ -212,11 +212,20 @@ function presensi_jam_selesai_lewat(string $tanggal, string $jamSelesai, ?string
  * Status tampilan/rekap: tanpa scan/izin/sakit → ALPA setelah jam kegiatan selesai;
  * sebelum selesai belum dihitung (bukan istirahat).
  */
-function presensi_status_efektif(?string $statusDb, string $tanggal, ?string $jamSelesai, ?string $asOfDatetime = null): string
+function presensi_status_efektif(?string $statusDb, string $tanggal, ?string $jamSelesai, ?string $asOfDatetime = null, ?string $sesiStatus = null): string
 {
     $st = strtoupper(trim((string) $statusDb));
     if (in_array($st, ['HADIR', 'IZIN', 'SAKIT'], true)) {
         return $st;
+    }
+    if ($sesiStatus === 'tidak_ada') {
+        return 'tidak tercatat';
+    }
+    if ($sesiStatus === 'terbuka') {
+        return 'terbuka';
+    }
+    if ($sesiStatus === 'ditutup') {
+        return 'ALPA';
     }
     if ($st === 'ISTIRAHAT') {
         $st = '';
@@ -367,6 +376,14 @@ function presensi_finalize_date_range(PDO $pdo, string $startDate, string $endDa
         }
         require_once __DIR__ . '/presensi_admin.php';
         ensure_presensi_indexes($pdo);
+        if (!function_exists('sesi_presensi_jendela_wajib')) {
+            require_once __DIR__ . '/sesi_presensi.php';
+        }
+        if (sesi_presensi_jendela_wajib($pdo)) {
+            sesi_presensi_tutup_yang_lewat_batas($pdo);
+
+            return;
+        }
         if (!table_exists($pdo, 'jadwal_kegiatan')) {
             return;
         }
@@ -433,12 +450,25 @@ function presensi_apply_status_efektif_rows(PDO $pdo, array $rows, string $tangg
         return [];
     }
     $map = presensi_jadwal_jam_selesai_map($pdo, $tanggal);
+    $sesiMap = [];
+    $jendelaWajib = false;
+    if (!function_exists('sesi_presensi_jendela_wajib')) {
+        require_once __DIR__ . '/sesi_presensi.php';
+    }
+    if (sesi_presensi_jendela_wajib($pdo)) {
+        $jendelaWajib = true;
+        $sesiMap = sesi_presensi_peta_status($pdo, $tanggal);
+    }
     foreach ($rows as &$row) {
         $kid = (int) ($row['kegiatan_id'] ?? 0);
         $tk = (string) ($row['tingkatan'] ?? '');
         $jamSelesai = presensi_jadwal_jam_selesai_for($pdo, $tanggal, $kid, $tk, $map);
         $raw = (string) ($row['status_hari_ini'] ?? $row['status_presensi'] ?? '');
-        $efektif = presensi_status_efektif($raw, $tanggal, $jamSelesai, $asOfDatetime);
+        $sesiStatus = null;
+        if ($jendelaWajib) {
+            $sesiStatus = sesi_presensi_status_dari_peta($sesiMap, $kid, $tk);
+        }
+        $efektif = presensi_status_efektif($raw, $tanggal, $jamSelesai, $asOfDatetime, $sesiStatus);
         if ($efektif === 'ALPA') {
             if (!function_exists('keaktifan_skip_alpa_karena_tanpa_scan')) {
                 require_once __DIR__ . '/keaktifan_alpa_tanpa_scan.php';

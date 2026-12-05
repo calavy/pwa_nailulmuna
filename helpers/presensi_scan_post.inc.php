@@ -4,6 +4,12 @@ declare(strict_types=1);
 
 /** Dipanggil dari presensi/scan.php atau presensi_scan_portal_json(). */
     presensi_scan_jadwal_context_invalidate();
+    if (!function_exists('sesi_presensi_jendela_wajib')) {
+        require_once __DIR__ . '/sesi_presensi.php';
+    }
+    if (sesi_presensi_jendela_wajib($pdo)) {
+        sesi_presensi_tutup_yang_lewat_batas($pdo);
+    }
     kegiatan_khusus_ensure_schema_deferred($pdo);
     $scanClock = presensi_scan_resolve_clock($_POST, [
         'trust_delayed_client' => presensi_scan_trust_delayed_client_clock($_POST),

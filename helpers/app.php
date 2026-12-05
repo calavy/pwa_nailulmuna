@@ -3394,25 +3394,25 @@ function wa_tagihan_parse_custom_masehi_dates(string $raw): array
     return array_values($out);
 }
 
-function sync_daily_presence_for_tingkatan(PDO $pdo, string $tanggal, string $tingkatan, ?int $kegiatanId, int $createdBy, bool $tandaiAlpa = true): void
+function sync_daily_presence_for_tingkatan(PDO $pdo, string $tanggal, string $tingkatan, ?int $kegiatanId, int $createdBy, bool $tandaiAlpa = true, bool $lewatiSlotKosong = true): void
 {
     static $retryDepth = 0;
     try {
-        sync_daily_presence_for_tingkatan_impl($pdo, $tanggal, $tingkatan, $kegiatanId, $createdBy, $tandaiAlpa);
+        sync_daily_presence_for_tingkatan_impl($pdo, $tanggal, $tingkatan, $kegiatanId, $createdBy, $tandaiAlpa, $lewatiSlotKosong);
     } catch (PDOException $e) {
         if ($retryDepth > 0 || !pondok_pdo_is_gone_away($e)) {
             throw $e;
         }
         $retryDepth++;
         try {
-            sync_daily_presence_for_tingkatan_impl(pondok_pdo_reconnect(), $tanggal, $tingkatan, $kegiatanId, $createdBy, $tandaiAlpa);
+            sync_daily_presence_for_tingkatan_impl(pondok_pdo_reconnect(), $tanggal, $tingkatan, $kegiatanId, $createdBy, $tandaiAlpa, $lewatiSlotKosong);
         } finally {
             $retryDepth--;
         }
     }
 }
 
-function sync_daily_presence_for_tingkatan_impl(PDO $pdo, string $tanggal, string $tingkatan, ?int $kegiatanId, int $createdBy, bool $tandaiAlpa = true): void
+function sync_daily_presence_for_tingkatan_impl(PDO $pdo, string $tanggal, string $tingkatan, ?int $kegiatanId, int $createdBy, bool $tandaiAlpa = true, bool $lewatiSlotKosong = true): void
 {
     if ($tingkatan === '' || !table_exists($pdo, 'presensi') || !table_exists($pdo, 'perizinan')) {
         return;
@@ -3506,6 +3506,7 @@ function sync_daily_presence_for_tingkatan_impl(PDO $pdo, string $tanggal, strin
         $hijri,
         $createdBy,
         $tandaiAlpa,
+        $lewatiSlotKosong,
         $izinMap,
         $izinTetapMap,
         $existingMap,
@@ -3568,7 +3569,7 @@ function sync_daily_presence_for_tingkatan_impl(PDO $pdo, string $tanggal, strin
                 if (presensi_alpa_bebas_is_set($activePdo, $santriId, $kegiatanIdInt, $tanggal)) {
                     continue;
                 }
-                if ($slotKosongTanpaScan) {
+                if ($lewatiSlotKosong && $slotKosongTanpaScan) {
                     if ($isiHadirKosong) {
                         $desiredStatus = 'HADIR';
                     } else {
@@ -3731,6 +3732,12 @@ function sync_presence_for_active_schedules(PDO $pdo, string $tanggal, string $j
  */
 function sync_presence_for_ended_schedules(PDO $pdo, string $tanggal, string $jam, int $createdBy): int
 {
+    if (!function_exists('sesi_presensi_jendela_wajib')) {
+        require_once __DIR__ . '/sesi_presensi.php';
+    }
+    if (sesi_presensi_jendela_wajib($pdo)) {
+        return 0;
+    }
     if (!table_exists($pdo, 'jadwal_kegiatan') || !table_exists($pdo, 'kegiatan')) {
         return 0;
     }

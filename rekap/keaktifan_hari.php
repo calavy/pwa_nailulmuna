@@ -212,6 +212,8 @@ require_once __DIR__ . '/../includes/header.php';
 
 <div class="kh-wrap">
 
+    <?php require __DIR__ . '/../includes/partials/rekap_sesi_tidak_tercatat.php'; ?>
+
     <div class="page-intro mb-3 d-flex flex-wrap justify-content-between gap-2">
 
         <div>

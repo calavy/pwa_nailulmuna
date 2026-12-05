@@ -23,7 +23,7 @@ if ($tingkatan === '') {
 }
 
 $rows = rekap_keaktifan_hari_data($pdo, $tanggal, $tingkatan, $kategori);
-$detail = rekap_keaktifan_hari_detail_kelas($rows, $tingkatan);
+$detail = rekap_keaktifan_hari_detail_kelas($rows, $tingkatan, $pdo);
 
 $backQs = ['tanggal' => $tanggal];
 if ($kategori !== null) {
@@ -82,6 +82,8 @@ require_once __DIR__ . '/../includes/header.php';
                         $badge = match ($st) {
                             'IZIN' => 'text-bg-info',
                             'SAKIT' => 'text-bg-success',
+                            'tidak tercatat' => 'text-bg-secondary',
+                            'terbuka' => 'text-bg-light border',
                             default => 'text-bg-danger',
                         };
                         ?>

@@ -91,6 +91,20 @@ Contoh jadwal:
 - Linux cron: tiap 1 menit.
 - Windows Task Scheduler: jalankan per 1 menit memakai `php.exe` + argumen file di atas.
 
+## Menutup jendela presensi
+
+Saat saklar `presensi_jendela_wajib` hidup, sesi yang melewati batas ditutup dan ALPA ditulis hanya untuk sesi yang sudah ditutup. Pasang pekerjaan ini tiap menit, terpisah dari cron WhatsApp.
+
+- File: `cron/presensi_tutup_jendela.php`
+- CLI:
+  - `C:\xampp\php\php.exe C:\xampp\htdocs\pwa_nailulmuna\cron\presensi_tutup_jendela.php`
+- HTTP:
+  - `http://localhost/pwa_nailulmuna/cron/presensi_tutup_jendela.php`
+  - Jika pengaturan `presensi_jendela_cron_key` diisi, tambahkan `?key=ISI_KEY`.
+- Linux: `* * * * *` php dan path file di atas.
+- Windows Task Scheduler: ulangi setiap 1 menit.
+- Saklar mati: perintah ini tidak menulis presensi.
+
 ## Login awal
 
 Di ruang latihan pakai akun pada bagian Ruang latihan. Jika database lama masih memuat pengguna `admin` dengan sandi bawaan `admin123`, login itu hanya berlaku di database tersebut, bukan di `pwa_latihan`.

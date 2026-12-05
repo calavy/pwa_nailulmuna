@@ -408,6 +408,109 @@ function sesi_presensi_boleh_mengatur_saklar(string $role, bool $superAdmin = fa
     return strtolower(trim($role)) === 'admin';
 }
 
+/**
+ * Status sesi per kegiatan dan tingkatan pada satu tanggal.
+ * Nilai: tidak_ada, terbuka, ditutup.
+ *
+ * @return array<string, string>
+ */
+function sesi_presensi_peta_status(PDO $pdo, string $tanggal): array
+{
+    $peta = [];
+    if (!sesi_presensi_siap($pdo) || !sesi_presensi_tanggal_sah($tanggal) || !table_exists($pdo, 'kegiatan')) {
+        return $peta;
+    }
+    $hari = (int) date('N', strtotime($tanggal) ?: time());
+    $stmt = $pdo->prepare('
+        SELECT j.kegiatan_id, j.tingkatan, s.status
+        FROM jadwal_kegiatan j
+        INNER JOIN kegiatan k ON k.id = j.kegiatan_id AND k.is_active = 1
+        LEFT JOIN sesi_presensi s ON s.jadwal_kegiatan_id = j.id AND s.tanggal = :tanggal
+        WHERE j.hari_ke = 0 OR j.hari_ke = :hari
+    ');
+    $stmt->execute(['tanggal' => $tanggal, 'hari' => $hari]);
+    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) ?: [] as $row) {
+        $kid = (int) ($row['kegiatan_id'] ?? 0);
+        if ($kid <= 0) {
+            continue;
+        }
+        $status = strtolower(trim((string) ($row['status'] ?? '')));
+        if ($status !== 'terbuka' && $status !== 'ditutup') {
+            $status = 'tidak_ada';
+        }
+        $tk = strtolower(trim((string) ($row['tingkatan'] ?? '')));
+        $kunci = strcasecmp($tk, 'semua tingkatan') === 0 ? $kid . '|*' : $kid . '|' . $tk;
+        $peta[$kunci] = sesi_presensi_status_lebih_kuat($peta[$kunci] ?? 'tidak_ada', $status);
+    }
+
+    return $peta;
+}
+
+function sesi_presensi_status_dari_peta(array $peta, int $kegiatanId, string $tingkatan): string
+{
+    $tepat = $peta[$kegiatanId . '|' . strtolower(trim($tingkatan))] ?? 'tidak_ada';
+    $semua = $peta[$kegiatanId . '|*'] ?? 'tidak_ada';
+
+    return sesi_presensi_status_lebih_kuat($tepat, $semua);
+}
+
+function sesi_presensi_status_lebih_kuat(string $a, string $b): string
+{
+    $urut = ['tidak_ada' => 0, 'terbuka' => 1, 'ditutup' => 2];
+
+    return ($urut[$a] ?? 0) >= ($urut[$b] ?? 0) ? $a : $b;
+}
+
+/**
+ * Satu-satunya penulis ALPA saat saklar hidup: sesi yang sudah ditutup.
+ * Tidak menulis apa pun bila saklar mati.
+ */
+function sesi_presensi_tulis_alpa_sesi_ditutup(PDO $pdo, int $createdBy = 1, ?string $hanyaTanggal = null): int
+{
+    if (!sesi_presensi_jendela_wajib($pdo) || !sesi_presensi_siap($pdo)) {
+        return 0;
+    }
+    if (!function_exists('sync_daily_presence_for_tingkatan')) {
+        require_once __DIR__ . '/app.php';
+    }
+    $sql = '
+        SELECT s.tanggal, j.kegiatan_id, j.tingkatan
+        FROM sesi_presensi s
+        INNER JOIN jadwal_kegiatan j ON j.id = s.jadwal_kegiatan_id
+        WHERE s.status = "ditutup"
+    ';
+    $params = [];
+    if ($hanyaTanggal !== null && sesi_presensi_tanggal_sah($hanyaTanggal)) {
+        $sql .= ' AND s.tanggal = :tanggal';
+        $params['tanggal'] = $hanyaTanggal;
+    }
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+    $jumlah = 0;
+    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) ?: [] as $row) {
+        $tanggal = (string) ($row['tanggal'] ?? '');
+        $kegiatanId = (int) ($row['kegiatan_id'] ?? 0);
+        $tingkatan = trim((string) ($row['tingkatan'] ?? ''));
+        if ($tanggal === '' || $kegiatanId <= 0 || $tingkatan === '') {
+            continue;
+        }
+        $daftar = [$tingkatan];
+        if (strcasecmp($tingkatan, 'Semua Tingkatan') === 0 && table_exists($pdo, 'tingkatan')) {
+            $daftar = $pdo->query('SELECT nama_tingkatan FROM tingkatan ORDER BY nama_tingkatan ASC')->fetchAll(PDO::FETCH_COLUMN) ?: [];
+        }
+        foreach ($daftar as $nama) {
+            $nama = trim((string) $nama);
+            if ($nama === '' || strcasecmp($nama, 'Semua Tingkatan') === 0) {
+                continue;
+            }
+            sync_daily_presence_for_tingkatan($pdo, $tanggal, $nama, $kegiatanId, $createdBy, true, false);
+        }
+        $jumlah++;
+    }
+
+    return $jumlah;
+}
+
 function sesi_presensi_simpan_saklar(PDO $pdo, bool $hidup, int $userId, string $userNama): void
 {
     save_setting($pdo, 'presensi_jendela_wajib', $hidup ? '1' : '0');
