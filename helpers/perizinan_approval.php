@@ -252,6 +252,11 @@ function perizinan_alpa_hitung(PDO $pdo, int $santriId, int $hariWindow, ?string
         return 0;
     }
     $ref = $refDate !== null && preg_match('/^\d{4}-\d{2}-\d{2}$/', $refDate) ? $refDate : date('Y-m-d');
+    if (!function_exists('sesi_presensi_berlaku_sejak')) {
+        require_once __DIR__ . '/sesi_presensi.php';
+    }
+    $sejak = sesi_presensi_berlaku_sejak($pdo);
+    $pagar = $sejak !== null ? ' AND tanggal_presensi >= :sejak' : '';
     $st = $pdo->prepare('
         SELECT COUNT(*)
         FROM presensi
@@ -259,12 +264,17 @@ function perizinan_alpa_hitung(PDO $pdo, int $santriId, int $hariWindow, ?string
           AND status_presensi = "ALPA"
           AND tanggal_presensi >= DATE_SUB(:ref, INTERVAL :win DAY)
           AND tanggal_presensi <= :ref
+          ' . $pagar . '
     ');
-    $st->execute([
+    $params = [
         'sid' => $santriId,
         'ref' => $ref,
         'win' => max(0, $hariWindow - 1),
-    ]);
+    ];
+    if ($sejak !== null) {
+        $params['sejak'] = $sejak;
+    }
+    $st->execute($params);
 
     return (int) ($st->fetchColumn() ?: 0);
 }
@@ -283,6 +293,10 @@ function perizinan_alpa_hitung_batch(PDO $pdo, array $santriIds, int $hariWindow
     }
     $ref = $refDate !== null && preg_match('/^\d{4}-\d{2}-\d{2}$/', $refDate) ? $refDate : date('Y-m-d');
     $win = max(0, $hariWindow - 1);
+    if (!function_exists('sesi_presensi_berlaku_sejak')) {
+        require_once __DIR__ . '/sesi_presensi.php';
+    }
+    $sejak = sesi_presensi_berlaku_sejak($pdo);
     $ph = implode(',', array_fill(0, count($santriIds), '?'));
     $sql = '
         SELECT santri_id, COUNT(*) AS cnt
@@ -291,9 +305,13 @@ function perizinan_alpa_hitung_batch(PDO $pdo, array $santriIds, int $hariWindow
           AND status_presensi = "ALPA"
           AND tanggal_presensi >= DATE_SUB(?, INTERVAL ? DAY)
           AND tanggal_presensi <= ?
+          ' . ($sejak !== null ? ' AND tanggal_presensi >= ?' : '') . '
         GROUP BY santri_id
     ';
     $params = array_merge($santriIds, [$ref, $win, $ref]);
+    if ($sejak !== null) {
+        $params[] = $sejak;
+    }
     $st = $pdo->prepare($sql);
     $st->execute($params);
     $out = [];

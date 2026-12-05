@@ -219,7 +219,7 @@ function presensi_status_efektif(?string $statusDb, string $tanggal, ?string $ja
         return $st;
     }
     if ($sesiStatus === 'tidak_ada') {
-        return 'tidak tercatat';
+        return $st === 'ALPA' ? 'ALPA' : 'tidak tercatat';
     }
     if ($sesiStatus === 'terbuka') {
         return 'terbuka';
@@ -455,7 +455,7 @@ function presensi_apply_status_efektif_rows(PDO $pdo, array $rows, string $tangg
     if (!function_exists('sesi_presensi_jendela_wajib')) {
         require_once __DIR__ . '/sesi_presensi.php';
     }
-    if (sesi_presensi_jendela_wajib($pdo)) {
+    if (sesi_presensi_jendela_wajib($pdo) && !sesi_presensi_rekap_pakai_jam_jadwal($pdo, $tanggal)) {
         $jendelaWajib = true;
         $sesiMap = sesi_presensi_peta_status($pdo, $tanggal);
     }

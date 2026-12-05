@@ -18,6 +18,12 @@ if (!sesi_presensi_jendela_wajib($pdo)) {
     return;
 }
 $tanggalRingkas = isset($tanggal) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $tanggal) ? (string) $tanggal : date('Y-m-d');
+if (sesi_presensi_rekap_pakai_jam_jadwal($pdo, $tanggalRingkas)) {
+    ?>
+    <div class="alert alert-light border small mb-3">ALPA pada tanggal ini dihitung dengan aturan jam jadwal. Angka itu tetap tampil dan barisnya tidak dihapus.</div>
+    <?php
+    return;
+}
 $ringkasSesi = sesi_presensi_ringkasan_tidak_tercatat($pdo, $tanggalRingkas);
 if (empty($ringkasSesi['siap'])) {
     return;

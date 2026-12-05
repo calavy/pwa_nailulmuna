@@ -10,6 +10,7 @@ declare(strict_types=1);
 $saklarHidup = function_exists('sesi_presensi_jendela_wajib') && sesi_presensi_jendela_wajib($pdo);
 $diubahOleh = trim((string) app_setting($pdo, 'presensi_jendela_wajib_diubah_oleh', ''));
 $diubahPada = trim((string) app_setting($pdo, 'presensi_jendela_wajib_diubah_pada', ''));
+$berlakuSejak = trim((string) app_setting($pdo, 'presensi_jendela_berlaku_sejak', ''));
 ?>
 <div class="card shadow-sm border-0 mb-3">
     <div class="card-body">
@@ -21,7 +22,10 @@ $diubahPada = trim((string) app_setting($pdo, 'presensi_jendela_wajib_diubah_pad
                 <input class="form-check-input" type="checkbox" name="presensi_jendela_wajib" id="presensi-jendela-wajib" value="1" <?= $saklarHidup ? 'checked' : '' ?>>
                 <label class="form-check-label" for="presensi-jendela-wajib">Wajib buka jendela sebelum scan</label>
             </div>
-            <p class="text-warning small mb-0">Jika hidup, scan ditolak bila petugas belum membuka jendela.</p>
+            <p class="text-warning small mb-0">Jika hidup, scan ditolak bila petugas belum membuka jendela. Syarat izin hanya menghitung ALPA sejak tanggal saklar dihidupkan. Mematikan lalu menghidupkan lagi mengganti tanggal itu dengan hari baru; ALPA di antaranya tetap tersimpan, tetapi tidak masuk hitungan.</p>
+            <?php if ($berlakuSejak !== ''): ?>
+                <p class="text-muted small mb-0">Tanggal mulai tersimpan: <?= htmlspecialchars($berlakuSejak) ?>. <?= $saklarHidup ? 'Sedang dipakai.' : 'Tidak dipakai selama saklar mati.' ?></p>
+            <?php endif; ?>
             <?php if ($diubahPada !== ''): ?>
                 <p class="text-muted small mb-0">Terakhir diubah <?= htmlspecialchars($diubahOleh !== '' ? $diubahOleh : 'admin') ?> pada <?= htmlspecialchars($diubahPada) ?>.</p>
             <?php endif; ?>

@@ -513,10 +513,32 @@ function sesi_presensi_tulis_alpa_sesi_ditutup(PDO $pdo, int $createdBy = 1, ?st
 
 function sesi_presensi_simpan_saklar(PDO $pdo, bool $hidup, int $userId, string $userNama): void
 {
+    $sebelumnyaHidup = sesi_presensi_jendela_wajib($pdo);
     save_setting($pdo, 'presensi_jendela_wajib', $hidup ? '1' : '0');
     save_setting($pdo, 'presensi_jendela_wajib_diubah_user_id', (string) max(0, $userId));
     save_setting($pdo, 'presensi_jendela_wajib_diubah_oleh', mb_substr(trim($userNama), 0, 120));
     save_setting($pdo, 'presensi_jendela_wajib_diubah_pada', date('Y-m-d H:i:s'));
+    if (!$sebelumnyaHidup && $hidup) {
+        save_setting($pdo, 'presensi_jendela_berlaku_sejak', date('Y-m-d'));
+    }
+}
+
+/** Tanggal mulai pagar. Kosong bila saklar mati: tanggal tersimpan tidak dipakai. */
+function sesi_presensi_berlaku_sejak(PDO $pdo): ?string
+{
+    if (!sesi_presensi_jendela_wajib($pdo)) {
+        return null;
+    }
+    $tanggal = trim((string) app_setting($pdo, 'presensi_jendela_berlaku_sejak', ''));
+
+    return preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggal) === 1 ? $tanggal : null;
+}
+
+function sesi_presensi_rekap_pakai_jam_jadwal(PDO $pdo, string $tanggal): bool
+{
+    $sejak = sesi_presensi_berlaku_sejak($pdo);
+
+    return $sejak !== null && sesi_presensi_tanggal_sah($tanggal) && $tanggal < $sejak;
 }
 
 /**

@@ -105,6 +105,12 @@ Saat saklar `presensi_jendela_wajib` hidup, sesi yang melewati batas ditutup dan
 - Windows Task Scheduler: ulangi setiap 1 menit.
 - Saklar mati: perintah ini tidak menulis presensi.
 
+## Pagar ALPA lama
+
+Saklar `presensi_jendela_wajib` yang berubah dari mati ke hidup menyimpan `presensi_jendela_berlaku_sejak` = hari itu. Selama saklar hidup, syarat izin hanya menghitung baris `ALPA` pada tanggal itu dan sesudahnya. ALPA PKPPS dan ALPA yang diinput manual ikut terhitung bila tanggalnya sudah lewat tanggal mulai, karena keduanya tersimpan di tabel `presensi` yang sama. Sebelum tanggal mulai, ketiganya (jam jadwal, PKPPS, dan input manual) tidak masuk hitungan. Rekap tetap menampilkan angka lama. Untuk tanggal sebelum tanggal mulai, keterangannya: dihitung dengan aturan jam jadwal. Tidak ada penghapusan baris.
+
+Mematikan saklar membuat tanggal mulai tidak dipakai: hitungan kembali memakai seluruh ALPA. Menghidupkannya lagi mencatat tanggal baru. ALPA yang tertulis saat saklar sempat mati, dan semua ALPA sebelum hari penghidupan yang baru, tetap ada di tabel tetapi tidak masuk syarat izin.
+
 ## Login awal
 
 Di ruang latihan pakai akun pada bagian Ruang latihan. Jika database lama masih memuat pengguna `admin` dengan sandi bawaan `admin123`, login itu hanya berlaku di database tersebut, bukan di `pwa_latihan`.
