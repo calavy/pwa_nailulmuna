@@ -201,6 +201,7 @@ return [
         '/settings/kelas_ruangan.php' => 'Ruangan Kelas',
         '/perizinan/permohonan.php' => 'Pengajuan Izin',
         '/perizinan/hub.php' => 'Perizinan Santri (Hub)',
+        '/kesehatan/rekomendasi.php' => 'Rekomendasi kesehatan',
         '/perizinan/index.php' => 'Persetujuan Izin',
         '/perizinan/rekap_aktif.php' => 'Rekap Izin Aktif',
         '/perizinan/izin_tetap.php' => 'Izin Tetap Hidmah',
@@ -368,6 +369,9 @@ return [
             ]],
             ['title' => 'Perizinan', 'paths' => [
                 '/perizinan/hub.php',
+            ]],
+            ['title' => 'Rekomendasi kesehatan', 'paths' => [
+                '/kesehatan/rekomendasi.php',
             ]],
             ['title' => 'Surat & Arsip', 'paths' => [
                 '/admin/surat_nomor.php',

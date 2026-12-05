@@ -143,6 +143,7 @@ function user_permission_groups(): array
                 'presensi_scan' => 'Scan Presensi (santri & pembimbing)',
                 'perizinan' => 'Perizinan — review & setujui',
                 'perizinan_permohonan' => 'Perizinan — ajukan permohonan',
+                'kesehatan' => 'Rekomendasi kesehatan (sie kesehatan)',
                 'munawib' => 'Munawib — data pengganti pembimbing',
             ],
         ],
@@ -340,6 +341,7 @@ function user_permission_path_map_base(): array
         '/perizinan/surat_izin_tetap.php' => 'perizinan',
         '/perizinan/izin_rombongan.php' => 'perizinan',
         '/perizinan/surat_rombongan.php' => 'perizinan',
+        '/kesehatan/rekomendasi.php' => 'kesehatan',
         '/perizinan/permohonan.php' => 'perizinan_permohonan',
         '/admin/surat_nomor.php' => 'perizinan',
         '/admin/rekap_surat_izin.php' => 'perizinan',
@@ -940,11 +942,16 @@ function user_permission_default_keys_for_role(string $role): array
 
         return array_values(array_filter(
             $keys,
-            static fn(string $k): bool => !in_array($k, ['settings_admin'], true)
+            static fn(string $k): bool => !in_array($k, ['settings_admin', 'kesehatan'], true)
         ));
     }
     if ($role === 'admin') {
-        return user_permission_default_keys_for_role('pengurus');
+        $keys = array_keys(user_permission_flat_options());
+
+        return array_values(array_filter(
+            $keys,
+            static fn(string $k): bool => !in_array($k, ['settings_admin'], true)
+        ));
     }
 
     return ['dashboard'];
