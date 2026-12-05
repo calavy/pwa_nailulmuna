@@ -8,6 +8,26 @@ require_once __DIR__ . '/../helpers/pengaturan_acl.php';
 require_roles(['admin', 'pengurus']);
 migrate_legacy_permissions_to_pengaturan($pdo);
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && trim((string) ($_POST['action'] ?? '')) === 'simpan_jendela_wajib') {
+    require_once __DIR__ . '/../helpers/sesi_presensi.php';
+    $roleSaklar = strtolower((string) ($_SESSION['user']['role'] ?? ''));
+    $superSaklar = function_exists('is_super_admin') && is_super_admin();
+    if (!sesi_presensi_boleh_mengatur_saklar($roleSaklar, $superSaklar)) {
+        set_flash('error', 'Saklar jendela presensi hanya dapat diubah admin.');
+        header('Location: ' . app_href('/settings/pesantren.php'));
+        exit;
+    }
+    sesi_presensi_simpan_saklar(
+        $pdo,
+        isset($_POST['presensi_jendela_wajib']) && (string) $_POST['presensi_jendela_wajib'] === '1',
+        (int) ($_SESSION['user']['id'] ?? 0),
+        trim((string) ($_SESSION['user']['nama'] ?? ''))
+    );
+    set_flash('success', 'Saklar jendela presensi disimpan.');
+    header('Location: ' . app_href('/settings/pesantren.php'));
+    exit;
+}
+
 require_once __DIR__ . '/includes/pondok_settings_logic.php';
 require_once __DIR__ . '/../helpers/rekap_keaktifan.php';
 $keaktifanScanSuggest = rekap_keaktifan_suggest_tanggal_mulai_scan($pdo);
@@ -52,6 +72,17 @@ require_once __DIR__ . '/../includes/header.php';
 </div>
 
 <?php require __DIR__ . '/partials/pondok_identity_view.php'; ?>
+
+<?php
+$roleSaklarTampil = strtolower((string) ($_SESSION['user']['role'] ?? ''));
+$superSaklarTampil = function_exists('is_super_admin') && is_super_admin();
+if (!function_exists('sesi_presensi_boleh_mengatur_saklar')) {
+    require_once __DIR__ . '/../helpers/sesi_presensi.php';
+}
+if (sesi_presensi_boleh_mengatur_saklar($roleSaklarTampil, $superSaklarTampil)) {
+    require __DIR__ . '/partials/jendela_wajib_saklar.php';
+}
+?>
 
 <?php
 require_once __DIR__ . '/includes/settings_nav.php';

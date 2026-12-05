@@ -50,6 +50,55 @@ $flattenGrupItems = static function (array $grupContent) use ($useHariJam): arra
 <?php if ($jadwalGrouped === []): ?>
     <?php require __DIR__ . '/jadwal_empty_kat.php'; ?>
 <?php else: ?>
+    <?php if ($jadwalPunyaPetugas && !empty($jadwalList) && is_array($jadwalList)): ?>
+        <?php
+        $petugasPerKegiatan = [];
+        foreach ($jadwalList as $barisJadwal) {
+            if (!is_array($barisJadwal)) {
+                continue;
+            }
+            $kid = (int) ($barisJadwal['kegiatan_id'] ?? 0);
+            $sid = (int) ($barisJadwal['id'] ?? 0);
+            if ($kid <= 0 || $sid <= 0) {
+                continue;
+            }
+            if (!isset($petugasPerKegiatan[$kid])) {
+                $petugasPerKegiatan[$kid] = [
+                    'nama' => (string) ($barisJadwal['nama_kegiatan'] ?? 'Kegiatan'),
+                    'ids' => [],
+                    'petugas' => [],
+                ];
+            }
+            $petugasPerKegiatan[$kid]['ids'][$sid] = $sid;
+            $petugasPerKegiatan[$kid]['petugas'][(int) ($barisJadwal['petugas_user_id'] ?? 0)] = true;
+        }
+        ?>
+        <?php if ($petugasPerKegiatan !== []): ?>
+        <div class="border rounded p-2 mb-3">
+            <div class="small fw-semibold mb-2">Petugas tetap per kegiatan</div>
+            <?php foreach ($petugasPerKegiatan as $kid => $kelompokPetugas): ?>
+                <?php if (count($kelompokPetugas['ids']) < 2) { continue; } ?>
+                <?php
+                $petugasSama = count($kelompokPetugas['petugas']) === 1 ? (int) array_key_first($kelompokPetugas['petugas']) : 0;
+                ?>
+                <form method="post" class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                    <input type="hidden" name="action" value="atur_petugas_jadwal">
+                    <?php foreach ($kelompokPetugas['ids'] as $sid): ?>
+                        <input type="hidden" name="ids[]" value="<?= (int) $sid ?>">
+                    <?php endforeach; ?>
+                    <span class="small"><?= htmlspecialchars($kelompokPetugas['nama']) ?> <span class="text-muted">(<?= count($kelompokPetugas['ids']) ?> slot)</span></span>
+                    <select name="petugas_user_id" class="form-select form-select-sm" style="max-width:16rem" aria-label="Petugas tetap <?= htmlspecialchars($kelompokPetugas['nama']) ?>">
+                        <option value="0"><?= count($kelompokPetugas['petugas']) > 1 ? 'Beragam / kosongkan' : 'Belum ditentukan' ?></option>
+                        <?php foreach ($petugasPresensiList as $petugas): ?>
+                            <option value="<?= (int) $petugas['id'] ?>" <?= $petugasSama === (int) $petugas['id'] ? 'selected' : '' ?>><?= htmlspecialchars((string) $petugas['nama']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <button type="submit" class="btn btn-outline-success btn-sm">Simpan kelompok</button>
+                </form>
+            <?php endforeach; ?>
+        </div>
+        <?php endif; ?>
+    <?php endif; ?>
     <form method="post" id="form-jadwal-bulk" class="jadwal-bulk-form">
         <input type="hidden" name="action" value="hapus_jadwal_massal">
         <div class="jadwal-bulk-toolbar d-flex flex-wrap align-items-center gap-2 mb-3 p-2 rounded border bg-light">

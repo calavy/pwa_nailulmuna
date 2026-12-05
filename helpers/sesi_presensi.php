@@ -334,6 +334,89 @@ function sesi_presensi_tutup(PDO $pdo, int $sesiId, int $userId): array
 }
 
 /**
+ * Tiap id jadwal tetap satu baris sesi. Pembuka dan pengganti dicatat lewat sesi_presensi_buka().
+ *
+ * @param list<int> $jadwalIds
+ * @return array{ok:bool,berhasil:int,pesan:string}
+ */
+function sesi_presensi_buka_banyak(
+    PDO $pdo,
+    array $jadwalIds,
+    string $tanggal,
+    int $userId,
+    string $userNama,
+    string $role,
+    bool $superAdmin = false,
+    string $alasanPengganti = ''
+): array {
+    $ids = array_values(array_unique(array_filter(array_map('intval', $jadwalIds), static fn (int $id): bool => $id > 0)));
+    if ($ids === []) {
+        return ['ok' => false, 'berhasil' => 0, 'pesan' => 'Tidak ada tingkatan yang dibuka.'];
+    }
+    $berhasil = 0;
+    $galat = [];
+    foreach ($ids as $id) {
+        $hasil = sesi_presensi_buka($pdo, $id, $tanggal, $userId, $userNama, $role, $superAdmin, $alasanPengganti);
+        if (!empty($hasil['ok'])) {
+            $berhasil++;
+            continue;
+        }
+        $galat[] = (string) ($hasil['pesan'] ?? 'Gagal membuka sesi.');
+    }
+    $galat = array_values(array_unique($galat));
+    if ($galat !== []) {
+        return ['ok' => false, 'berhasil' => $berhasil, 'pesan' => implode(' ', $galat)];
+    }
+
+    return ['ok' => true, 'berhasil' => $berhasil, 'pesan' => $berhasil . ' tingkatan dibuka.'];
+}
+
+/**
+ * @param list<int> $sesiIds
+ * @return array{ok:bool,berhasil:int,pesan:string}
+ */
+function sesi_presensi_tutup_banyak(PDO $pdo, array $sesiIds, int $userId): array
+{
+    $ids = array_values(array_unique(array_filter(array_map('intval', $sesiIds), static fn (int $id): bool => $id > 0)));
+    if ($ids === []) {
+        return ['ok' => false, 'berhasil' => 0, 'pesan' => 'Tidak ada sesi yang ditutup.'];
+    }
+    $berhasil = 0;
+    $galat = [];
+    foreach ($ids as $id) {
+        $hasil = sesi_presensi_tutup($pdo, $id, $userId);
+        if (!empty($hasil['ok'])) {
+            $berhasil++;
+            continue;
+        }
+        $galat[] = (string) ($hasil['pesan'] ?? 'Gagal menutup sesi.');
+    }
+    $galat = array_values(array_unique($galat));
+    if ($galat !== []) {
+        return ['ok' => false, 'berhasil' => $berhasil, 'pesan' => implode(' ', $galat)];
+    }
+
+    return ['ok' => true, 'berhasil' => $berhasil, 'pesan' => $berhasil . ' tingkatan ditutup.'];
+}
+
+function sesi_presensi_boleh_mengatur_saklar(string $role, bool $superAdmin = false): bool
+{
+    if ($superAdmin) {
+        return true;
+    }
+
+    return strtolower(trim($role)) === 'admin';
+}
+
+function sesi_presensi_simpan_saklar(PDO $pdo, bool $hidup, int $userId, string $userNama): void
+{
+    save_setting($pdo, 'presensi_jendela_wajib', $hidup ? '1' : '0');
+    save_setting($pdo, 'presensi_jendela_wajib_diubah_user_id', (string) max(0, $userId));
+    save_setting($pdo, 'presensi_jendela_wajib_diubah_oleh', mb_substr(trim($userNama), 0, 120));
+    save_setting($pdo, 'presensi_jendela_wajib_diubah_pada', date('Y-m-d H:i:s'));
+}
+
+/**
  * Cadangan yang sama untuk cron, scan, dan rekap: tutup sesi yang melewati batas.
  * Tidak menulis ALPA.
  */

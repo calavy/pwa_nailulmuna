@@ -25,6 +25,7 @@ $hariLabel = [1 => 'Senin', 2 => 'Selasa', 3 => 'Rabu', 4 => 'Kamis', 5 => 'Juma
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $aksi = trim((string) ($_POST['action'] ?? ''));
+    $alasan = trim((string) ($_POST['alasan_pengganti'] ?? ''));
     if ($aksi === 'buka') {
         $hasil = sesi_presensi_buka(
             $pdo,
@@ -34,11 +35,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $userNama,
             $role,
             $superAdmin,
-            trim((string) ($_POST['alasan_pengganti'] ?? ''))
+            $alasan
+        );
+        set_flash($hasil['ok'] ? 'success' : 'error', (string) ($hasil['pesan'] ?? ''));
+    } elseif ($aksi === 'buka_semua') {
+        $hasil = sesi_presensi_buka_banyak(
+            $pdo,
+            is_array($_POST['jadwal_kegiatan_id'] ?? null) ? $_POST['jadwal_kegiatan_id'] : [],
+            $tanggal,
+            $userId,
+            $userNama,
+            $role,
+            $superAdmin,
+            $alasan
         );
         set_flash($hasil['ok'] ? 'success' : 'error', (string) ($hasil['pesan'] ?? ''));
     } elseif ($aksi === 'tutup') {
         $hasil = sesi_presensi_tutup($pdo, (int) ($_POST['sesi_id'] ?? 0), $userId);
+        set_flash($hasil['ok'] ? 'success' : 'error', (string) ($hasil['pesan'] ?? ''));
+    } elseif ($aksi === 'tutup_semua') {
+        $hasil = sesi_presensi_tutup_banyak(
+            $pdo,
+            is_array($_POST['sesi_id'] ?? null) ? $_POST['sesi_id'] : [],
+            $userId
+        );
         set_flash($hasil['ok'] ? 'success' : 'error', (string) ($hasil['pesan'] ?? ''));
     }
     header('Location: ' . app_href('/presensi/jendela.php'));
@@ -49,7 +69,7 @@ $siap = sesi_presensi_siap($pdo);
 $slot = [];
 if ($siap) {
     $stmt = $pdo->prepare('
-        SELECT j.id, j.tingkatan, j.jam_mulai, j.jam_selesai, j.petugas_user_id,
+        SELECT j.id, j.kegiatan_id, j.tingkatan, j.jam_mulai, j.jam_selesai, j.petugas_user_id,
                k.nama_kegiatan,
                COALESCE(u.nama, "") AS petugas_nama,
                s.id AS sesi_id, s.status AS sesi_status, s.dibuka_oleh_nama, s.dibuka_pada,
@@ -90,6 +110,15 @@ $sekarang = time();
     <?php elseif ($slot === []): ?>
         <div class="alert alert-light border">Tidak ada jadwal kegiatan untuk hari ini.</div>
     <?php else: ?>
+        <?php
+        $kelompok = [];
+        foreach ($slot as $baris) {
+            $kunci = (int) ($baris['kegiatan_id'] ?? 0)
+                . '|' . substr((string) ($baris['jam_mulai'] ?? ''), 0, 8)
+                . '|' . substr((string) ($baris['jam_selesai'] ?? ''), 0, 8);
+            $kelompok[$kunci][] = $baris;
+        }
+        ?>
         <div class="table-responsive">
             <table class="table table-sm align-middle">
                 <thead>
@@ -103,7 +132,56 @@ $sekarang = time();
                     </tr>
                 </thead>
                 <tbody>
-                <?php foreach ($slot as $baris): ?>
+                <?php foreach ($kelompok as $anggota): ?>
+                    <?php
+                    $pertama = $anggota[0];
+                    $bukaIds = [];
+                    $tutupIds = [];
+                    $perluAlasanGrup = false;
+                    foreach ($anggota as $calon) {
+                        $sid = (int) ($calon['sesi_id'] ?? 0);
+                        $st = (string) ($calon['sesi_status'] ?? '');
+                        if ($sid <= 0) {
+                            $bukaIds[] = (int) $calon['id'];
+                            $pid = (int) ($calon['petugas_user_id'] ?? 0);
+                            if ($pid > 0 && $pid !== $userId) {
+                                $perluAlasanGrup = true;
+                            }
+                        } elseif ($st === 'terbuka') {
+                            $tutupIds[] = $sid;
+                        }
+                    }
+                    ?>
+                    <tr class="table-light">
+                        <td colspan="6">
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <strong><?= htmlspecialchars((string) $pertama['nama_kegiatan']) ?></strong>
+                                <span class="text-muted small"><?= htmlspecialchars(substr((string) $pertama['jam_mulai'], 0, 5)) ?>–<?= htmlspecialchars(substr((string) $pertama['jam_selesai'], 0, 5)) ?></span>
+                                <?php if (count($bukaIds) > 1): ?>
+                                    <form method="post" class="d-flex flex-wrap gap-1 ms-auto">
+                                        <input type="hidden" name="action" value="buka_semua">
+                                        <?php foreach ($bukaIds as $bid): ?>
+                                            <input type="hidden" name="jadwal_kegiatan_id[]" value="<?= $bid ?>">
+                                        <?php endforeach; ?>
+                                        <?php if ($perluAlasanGrup): ?>
+                                            <input type="text" name="alasan_pengganti" class="form-control form-control-sm" maxlength="255" required placeholder="Alasan pengganti">
+                                        <?php endif; ?>
+                                        <button type="submit" class="btn btn-success btn-sm">Buka semua tingkatan</button>
+                                    </form>
+                                <?php endif; ?>
+                                <?php if (count($tutupIds) > 1): ?>
+                                    <form method="post" class="<?= count($bukaIds) > 1 ? '' : 'ms-auto' ?>">
+                                        <input type="hidden" name="action" value="tutup_semua">
+                                        <?php foreach ($tutupIds as $tid): ?>
+                                            <input type="hidden" name="sesi_id[]" value="<?= $tid ?>">
+                                        <?php endforeach; ?>
+                                        <button type="submit" class="btn btn-outline-danger btn-sm">Tutup semua tingkatan</button>
+                                    </form>
+                                <?php endif; ?>
+                            </div>
+                        </td>
+                    </tr>
+                <?php foreach ($anggota as $baris): ?>
                     <?php
                     $sesiId = (int) ($baris['sesi_id'] ?? 0);
                     $status = (string) ($baris['sesi_status'] ?? '');
@@ -160,6 +238,7 @@ $sekarang = time();
                             <?php endif; ?>
                         </td>
                     </tr>
+                <?php endforeach; ?>
                 <?php endforeach; ?>
                 </tbody>
             </table>
