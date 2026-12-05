@@ -1,0 +1,382 @@
+<?php
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/app.php';
+if (!function_exists('table_exists')) {
+    require_once dirname(__DIR__) . '/config/database.php';
+}
+
+/**
+ * Sesi presensi per baris jadwal dan tanggal.
+ * Belum dipanggil dari scan atau rekap, jadi aturan kehadiran yang berjalan tidak berubah.
+ * Penulis ALPA tidak ada di berkas ini. Penutup batas hanya mengubah status sesi.
+ */
+
+function sesi_presensi_jendela_wajib(PDO $pdo): bool
+{
+    return trim((string) app_setting($pdo, 'presensi_jendela_wajib', '0')) === '1';
+}
+
+function sesi_presensi_siap(PDO $pdo): bool
+{
+    return table_exists($pdo, 'sesi_presensi')
+        && table_exists($pdo, 'jadwal_kegiatan')
+        && column_exists($pdo, 'jadwal_kegiatan', 'petugas_user_id');
+}
+
+function sesi_presensi_boleh_membuka(string $role, bool $superAdmin = false): bool
+{
+    if ($superAdmin) {
+        return true;
+    }
+
+    return in_array($role, ['petugas_absensi', 'pengurus', 'admin'], true);
+}
+
+/**
+ * @return array{ok:bool,pesan:string,sesi:?array<string,mixed>}
+ */
+function sesi_presensi_buka(
+    PDO $pdo,
+    int $jadwalKegiatanId,
+    string $tanggal,
+    int $userId,
+    string $userNama,
+    string $role,
+    bool $superAdmin = false,
+    string $alasanPengganti = ''
+): array {
+    if (!sesi_presensi_siap($pdo)) {
+        return sesi_presensi_gagal('Tabel sesi belum ada. Jalankan migrasi 002.');
+    }
+    if ($jadwalKegiatanId <= 0 || $userId <= 0 || !sesi_presensi_tanggal_sah($tanggal)) {
+        return sesi_presensi_gagal('Data pembuka sesi tidak lengkap.');
+    }
+
+    $jadwal = sesi_presensi_jadwal($pdo, $jadwalKegiatanId);
+    if ($jadwal === null) {
+        return sesi_presensi_gagal('Jadwal tidak ditemukan.');
+    }
+    if ((int) ($jadwal['is_active'] ?? 0) !== 1) {
+        return sesi_presensi_gagal('Kegiatan tidak aktif.');
+    }
+
+    $hariJadwal = (int) ($jadwal['hari_ke'] ?? -1);
+    $hariTanggal = (int) date('N', strtotime($tanggal));
+    if ($hariJadwal !== 0 && $hariJadwal !== $hariTanggal) {
+        return sesi_presensi_gagal('Jadwal ini tidak berjalan pada tanggal tersebut.');
+    }
+
+    $ada = sesi_presensi_baris($pdo, $jadwalKegiatanId, $tanggal);
+    if ($ada !== null) {
+        if ((string) ($ada['status'] ?? '') === 'terbuka') {
+            return ['ok' => true, 'pesan' => 'Sesi sudah terbuka.', 'sesi' => $ada];
+        }
+
+        return sesi_presensi_gagal('Sesi sudah ditutup.');
+    }
+
+    $petugasJadwal = (int) ($jadwal['petugas_user_id'] ?? 0);
+    $pengganti = 0;
+    $alasan = '';
+    $petugasSendiri = $petugasJadwal > 0 && $petugasJadwal === $userId;
+    if (!$petugasSendiri && !sesi_presensi_boleh_membuka($role, $superAdmin)) {
+        return sesi_presensi_gagal('Peran ini tidak boleh membuka jendela presensi.');
+    }
+    if ($petugasJadwal > 0 && !$petugasSendiri) {
+        $alasan = trim($alasanPengganti);
+        if (mb_strlen($alasan) < 3) {
+            return sesi_presensi_gagal('Pengganti wajib mengisi alasan singkat.');
+        }
+        $pengganti = 1;
+    }
+
+    $dibukaPada = date('Y-m-d H:i:s');
+    $menit = sesi_presensi_menit_batas($pdo, (string) $jadwal['jam_mulai'], (string) $jadwal['jam_selesai']);
+    $batas = date('Y-m-d H:i:s', strtotime($dibukaPada) + ($menit * 60));
+    $nama = mb_substr(trim($userNama), 0, 120);
+    if ($nama === '') {
+        $nama = 'Pengguna #' . $userId;
+    }
+
+    try {
+        $stmt = $pdo->prepare('
+            INSERT INTO sesi_presensi (
+                jadwal_kegiatan_id, kegiatan_id, tanggal, status,
+                dibuka_oleh_user_id, dibuka_oleh_nama, dibuka_pada,
+                petugas_jadwal_user_id, pengganti, alasan_pengganti, batas_tutup
+            ) VALUES (
+                :jadwal, :kegiatan, :tanggal, "terbuka",
+                :user_id, :nama, :dibuka,
+                :petugas, :pengganti, :alasan, :batas
+            )
+        ');
+        $stmt->execute([
+            'jadwal' => $jadwalKegiatanId,
+            'kegiatan' => (int) $jadwal['kegiatan_id'],
+            'tanggal' => $tanggal,
+            'user_id' => $userId,
+            'nama' => $nama,
+            'dibuka' => $dibukaPada,
+            'petugas' => $petugasJadwal > 0 ? $petugasJadwal : null,
+            'pengganti' => $pengganti,
+            'alasan' => mb_substr($alasan, 0, 255),
+            'batas' => $batas,
+        ]);
+    } catch (PDOException $e) {
+        $kode = (string) ($e->errorInfo[1] ?? '');
+        if ($kode !== '1062' && !str_contains(strtolower($e->getMessage()), 'duplicate')) {
+            throw $e;
+        }
+        $ada = sesi_presensi_baris($pdo, $jadwalKegiatanId, $tanggal);
+        if ($ada !== null && (string) ($ada['status'] ?? '') === 'terbuka') {
+            return ['ok' => true, 'pesan' => 'Sesi sudah terbuka.', 'sesi' => $ada];
+        }
+
+        return sesi_presensi_gagal('Sesi sudah ditutup.');
+    }
+
+    $sesi = sesi_presensi_baris($pdo, $jadwalKegiatanId, $tanggal);
+
+    return ['ok' => true, 'pesan' => 'Jendela presensi dibuka.', 'sesi' => $sesi];
+}
+
+/**
+ * Menutup satu sesi. Tidak menulis baris presensi.
+ *
+ * @return array{ok:bool,pesan:string,sesi:?array<string,mixed>}
+ */
+function sesi_presensi_tutup(PDO $pdo, int $sesiId, int $userId): array
+{
+    if (!sesi_presensi_siap($pdo) || $sesiId <= 0 || $userId <= 0) {
+        return sesi_presensi_gagal('Data penutup sesi tidak lengkap.');
+    }
+    $stmt = $pdo->prepare('SELECT * FROM sesi_presensi WHERE id = :id LIMIT 1');
+    $stmt->execute(['id' => $sesiId]);
+    $sesi = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!is_array($sesi)) {
+        return sesi_presensi_gagal('Sesi tidak ditemukan.');
+    }
+    if ((string) ($sesi['status'] ?? '') !== 'terbuka') {
+        return sesi_presensi_gagal('Sesi sudah ditutup.');
+    }
+
+    $pdo->prepare('
+        UPDATE sesi_presensi
+        SET status = "ditutup",
+            ditutup_oleh_user_id = :user_id,
+            ditutup_pada = :saat,
+            tutup_otomatis = 0
+        WHERE id = :id AND status = "terbuka"
+    ')->execute([
+        'user_id' => $userId,
+        'saat' => date('Y-m-d H:i:s'),
+        'id' => $sesiId,
+    ]);
+
+    $lagi = $pdo->prepare('SELECT * FROM sesi_presensi WHERE id = :id LIMIT 1');
+    $lagi->execute(['id' => $sesiId]);
+    $baru = $lagi->fetch(PDO::FETCH_ASSOC);
+
+    return [
+        'ok' => true,
+        'pesan' => 'Jendela presensi ditutup.',
+        'sesi' => is_array($baru) ? $baru : null,
+    ];
+}
+
+/**
+ * Cadangan yang sama untuk cron, scan, dan rekap: tutup sesi yang melewati batas.
+ * Tidak menulis ALPA.
+ */
+function sesi_presensi_tutup_yang_lewat_batas(PDO $pdo, ?string $sekarang = null): int
+{
+    if (!table_exists($pdo, 'sesi_presensi')) {
+        return 0;
+    }
+    $saat = $sekarang !== null && preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $sekarang)
+        ? $sekarang
+        : date('Y-m-d H:i:s');
+    $stmt = $pdo->prepare('
+        UPDATE sesi_presensi
+        SET status = "ditutup",
+            tutup_otomatis = 1,
+            ditutup_pada = :saat,
+            ditutup_oleh_user_id = NULL
+        WHERE status = "terbuka"
+          AND batas_tutup < :saat
+    ');
+    $stmt->execute(['saat' => $saat]);
+
+    return $stmt->rowCount();
+}
+
+/**
+ * @return array<string,mixed>|null
+ */
+function sesi_presensi_terbuka(PDO $pdo, int $jadwalKegiatanId, string $tanggal): ?array
+{
+    $baris = sesi_presensi_baris($pdo, $jadwalKegiatanId, $tanggal);
+    if ($baris === null || (string) ($baris['status'] ?? '') !== 'terbuka') {
+        return null;
+    }
+
+    return $baris;
+}
+
+/**
+ * Saat saklar mati, scan tetap diizinkan. Saat hidup, sesi harus terbuka dan belum lewat batas.
+ *
+ * @return array{diizinkan:bool,alasan:string}
+ */
+function sesi_presensi_scan_diizinkan(PDO $pdo, int $jadwalKegiatanId, string $tanggal, string $jam): array
+{
+    if (!sesi_presensi_jendela_wajib($pdo)) {
+        return ['diizinkan' => true, 'alasan' => ''];
+    }
+    if (!table_exists($pdo, 'sesi_presensi')) {
+        return ['diizinkan' => false, 'alasan' => 'Tabel sesi presensi belum ada.'];
+    }
+    $sesi = sesi_presensi_baris($pdo, $jadwalKegiatanId, $tanggal);
+    if ($sesi === null || (string) ($sesi['status'] ?? '') !== 'terbuka') {
+        return ['diizinkan' => false, 'alasan' => 'Sesi belum dibuka petugas.'];
+    }
+    $batas = strtotime((string) ($sesi['batas_tutup'] ?? ''));
+    $saat = strtotime($tanggal . ' ' . substr(trim($jam), 0, 8));
+    if ($batas !== false && $saat !== false && $saat > $batas) {
+        return ['diizinkan' => false, 'alasan' => 'Sesi melewati batas.'];
+    }
+
+    return ['diizinkan' => true, 'alasan' => ''];
+}
+
+/**
+ * Slot jadwal pada tanggal itu yang tidak punya baris sesi, dikelompokkan per petugas tetap.
+ *
+ * @return array{siap:bool,pesan:string,jumlah:int,baris:list<array{petugas_user_id:?int,petugas_nama:string,jumlah:int}>}
+ */
+function sesi_presensi_ringkasan_tidak_tercatat(PDO $pdo, string $tanggal): array
+{
+    $kosong = ['siap' => false, 'pesan' => '', 'jumlah' => 0, 'baris' => []];
+    if (!sesi_presensi_tanggal_sah($tanggal)) {
+        $kosong['pesan'] = 'Tanggal tidak sah.';
+
+        return $kosong;
+    }
+    if (!sesi_presensi_siap($pdo)) {
+        $kosong['pesan'] = 'Tabel sesi belum ada. Jalankan migrasi 002.';
+
+        return $kosong;
+    }
+
+    $hari = (int) date('N', strtotime($tanggal));
+    $saringKategori = column_exists($pdo, 'kegiatan', 'kategori_kegiatan')
+        ? 'AND UPPER(COALESCE(k.kategori_kegiatan, "TAALIM")) <> "EXTRA"'
+        : '';
+    $gabungUser = table_exists($pdo, 'users')
+        ? 'LEFT JOIN users u ON u.id = j.petugas_user_id'
+        : '';
+    $namaSql = $gabungUser !== '' ? 'MAX(u.nama)' : '""';
+    $stmt = $pdo->prepare('
+        SELECT j.petugas_user_id,
+               ' . $namaSql . ' AS petugas_nama,
+               COUNT(*) AS jumlah
+        FROM jadwal_kegiatan j
+        INNER JOIN kegiatan k ON k.id = j.kegiatan_id AND k.is_active = 1
+        ' . $gabungUser . '
+        LEFT JOIN sesi_presensi s
+          ON s.jadwal_kegiatan_id = j.id AND s.tanggal = :tanggal
+        WHERE (j.hari_ke = 0 OR j.hari_ke = :hari)
+          AND s.id IS NULL
+          ' . $saringKategori . '
+        GROUP BY j.petugas_user_id
+        ORDER BY jumlah DESC, j.petugas_user_id ASC
+    ');
+    $stmt->execute(['tanggal' => $tanggal, 'hari' => $hari]);
+    $baris = [];
+    $jumlah = 0;
+    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) ?: [] as $row) {
+        $n = (int) ($row['jumlah'] ?? 0);
+        $jumlah += $n;
+        $id = (int) ($row['petugas_user_id'] ?? 0);
+        $baris[] = [
+            'petugas_user_id' => $id > 0 ? $id : null,
+            'petugas_nama' => trim((string) ($row['petugas_nama'] ?? '')),
+            'jumlah' => $n,
+        ];
+    }
+
+    return ['siap' => true, 'pesan' => '', 'jumlah' => $jumlah, 'baris' => $baris];
+}
+
+/**
+ * @return array{ok:bool,pesan:string,sesi:null}
+ */
+function sesi_presensi_gagal(string $pesan): array
+{
+    return ['ok' => false, 'pesan' => $pesan, 'sesi' => null];
+}
+
+function sesi_presensi_tanggal_sah(string $tanggal): bool
+{
+    return preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggal) === 1;
+}
+
+/**
+ * @return array<string,mixed>|null
+ */
+function sesi_presensi_baris(PDO $pdo, int $jadwalKegiatanId, string $tanggal): ?array
+{
+    if (!table_exists($pdo, 'sesi_presensi') || $jadwalKegiatanId <= 0 || !sesi_presensi_tanggal_sah($tanggal)) {
+        return null;
+    }
+    $stmt = $pdo->prepare('
+        SELECT * FROM sesi_presensi
+        WHERE jadwal_kegiatan_id = :jadwal AND tanggal = :tanggal
+        LIMIT 1
+    ');
+    $stmt->execute(['jadwal' => $jadwalKegiatanId, 'tanggal' => $tanggal]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+    return is_array($row) ? $row : null;
+}
+
+/**
+ * @return array<string,mixed>|null
+ */
+function sesi_presensi_jadwal(PDO $pdo, int $jadwalKegiatanId): ?array
+{
+    $stmt = $pdo->prepare('
+        SELECT j.id, j.kegiatan_id, j.hari_ke, j.jam_mulai, j.jam_selesai, j.petugas_user_id, k.is_active
+        FROM jadwal_kegiatan j
+        INNER JOIN kegiatan k ON k.id = j.kegiatan_id
+        WHERE j.id = :id
+        LIMIT 1
+    ');
+    $stmt->execute(['id' => $jadwalKegiatanId]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+    return is_array($row) ? $row : null;
+}
+
+function sesi_presensi_menit_batas(PDO $pdo, string $jamMulai, string $jamSelesai): int
+{
+    $awal = strtotime('1970-01-01 ' . substr(trim($jamMulai), 0, 8));
+    $akhir = strtotime('1970-01-01 ' . substr(trim($jamSelesai), 0, 8));
+    $menitSlot = 5;
+    if ($awal !== false && $akhir !== false) {
+        $selisih = $akhir - $awal;
+        if ($selisih <= 0) {
+            $selisih += 86400;
+        }
+        $menitSlot = (int) floor($selisih / 60);
+    }
+    $cap = (int) app_setting($pdo, 'presensi_jendela_batas_menit', '180');
+    if ($cap <= 0) {
+        $cap = 180;
+    }
+    $cap = min(180, max(5, $cap));
+
+    return max(5, min($cap, max(5, $menitSlot)));
+}
