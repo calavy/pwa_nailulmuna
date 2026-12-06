@@ -817,6 +817,7 @@ function pondok_settings_defaults(): array
         'keaktifan_tanggal_mulai_scan' => '',
         'keaktifan_alpa_jika_tanpa_scan' => '0',
         'keaktifan_tanpa_scan_dihitung_hadir' => '0',
+        'presensi_scan_perangkat_wajib' => '0',
         'keaktifan_telat_dihitung_hadir' => '0',
         'penilaian_bobot_alpa' => '4',
         'penilaian_bobot_izin' => '2',
@@ -4205,6 +4206,8 @@ function app_acl_is_pengasuh_route(string $requestPath): bool
         '/pengasuh/sdm_hari.php',
         '/pengasuh/perizinan.php',
         '/pengasuh/izin_aksi.php',
+        '/pengasuh/ringkasan.php',
+        '/pengasuh/rekap.php',
     ];
     foreach ($paths as $path) {
         if (app_acl_request_paths_equal($requestPath, $path)) {

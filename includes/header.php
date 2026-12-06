@@ -218,7 +218,15 @@ $isPembimbingPortalPath = (bool) preg_match('#^/pembimbing/#', $requestPath);
 $isPembimbingRoleShell = isset($_SESSION['user'])
     && strtolower((string) ($currentRole ?? '')) === 'pembimbing'
     && !is_super_admin();
+$isPengasuhPortalPath = (bool) preg_match('#^/pengasuh/#', $requestPath)
+    && !preg_match('#^/pengasuh/izin_aksi\.php#', $requestPath);
+$isPengasuhRoleShell = isset($_SESSION['user'])
+    && strtolower((string) ($currentRole ?? '')) === 'kiai'
+    && !is_super_admin();
 if ($isPembimbingPortalPath && $isPembimbingRoleShell) {
+    $hideAppSidebar = true;
+}
+if ($isPengasuhPortalPath && $isPengasuhRoleShell) {
     $hideAppSidebar = true;
 }
 if ($isPembimbingPortalPath && !$hideAppSidebar && isset($_SESSION['user'])) {
@@ -232,6 +240,10 @@ if ($isPembimbingPortalPath && !$hideAppSidebar && isset($_SESSION['user'])) {
 $bodyClassExtra = $hideAppSidebar ? ' app-body-shell--no-sidebar' : '';
 if ($isPembimbingPortalPath) {
     $bodyClassExtra .= ' app-portal-pembimbing';
+}
+$pgPortalShell = $isPengasuhPortalPath && $isPengasuhRoleShell;
+if ($pgPortalShell) {
+    $bodyClassExtra .= ' app-portal-pengasuh';
 }
 $pbPortalShell = $isPembimbingPortalPath && $hideAppSidebar;
 $pbTopbarIdentity = null;
@@ -254,6 +266,15 @@ if ($pbPortalShell) {
     }
     if (!isset($pbDashServerClockMs) || $pbDashServerClockMs === null) {
         $pbDashServerClockMs = (int) round(microtime(true) * 1000);
+    }
+}
+if ($pgPortalShell) {
+    if (!isset($pageStylesheets) || !is_array($pageStylesheets)) {
+        $pageStylesheets = [];
+    }
+    $pgPortalShellCss = app_asset_href('/assets/css/pengasuh-portal-shell.css');
+    if (!in_array($pgPortalShellCss, $pageStylesheets, true)) {
+        $pageStylesheets[] = $pgPortalShellCss;
     }
 }
 
@@ -520,6 +541,8 @@ if (!function_exists('render_app_sidebar_nav')) {
     <div class="app-frame-main">
         <?php if ($pbPortalShell): ?>
         <?php require __DIR__ . '/partials/app_topbar_pembimbing.php'; ?>
+        <?php elseif (!empty($pgPortalShell)): ?>
+        <?php require __DIR__ . '/partials/app_topbar_pengasuh.php'; ?>
         <?php else: ?>
         <header class="app-topbar">
             <div class="app-topbar-inner">

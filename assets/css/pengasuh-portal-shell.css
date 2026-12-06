@@ -1,0 +1,278 @@
+/* Shell portal pengasuh (kiai) — Putuskan / Ringkasan / Rekap */
+
+body.app-portal-pengasuh {
+    font-size: 16px;
+    line-height: 1.45;
+}
+
+body.app-portal-pengasuh .app-main,
+body.app-portal-pengasuh .pg-putuskan {
+    font-size: 16px;
+}
+
+body.app-portal-pengasuh .app-topbar.app-topbar--pengasuh {
+    background: linear-gradient(135deg, #1e3a5f 0%, #243b55 55%, #1a2f4a 100%) !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12) !important;
+    box-shadow: 0 4px 14px rgba(30, 58, 95, 0.28);
+    color: rgba(255, 255, 255, 0.95);
+}
+
+body.app-portal-pengasuh .app-topbar-inner--pengasuh {
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    min-height: 3.5rem;
+    padding: max(0.5rem, env(safe-area-inset-top, 0px)) 0.75rem 0.5rem !important;
+}
+
+body.app-portal-pengasuh .pg-shell-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    min-width: 0;
+    color: inherit;
+    text-decoration: none;
+}
+
+body.app-portal-pengasuh .pg-shell-brand__logo {
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 0.45rem;
+    object-fit: cover;
+    background: #fff;
+    flex: 0 0 auto;
+}
+
+body.app-portal-pengasuh .pg-shell-brand__mark {
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 0.45rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255, 255, 255, 0.18);
+    font-weight: 700;
+    flex: 0 0 auto;
+}
+
+body.app-portal-pengasuh .pg-shell-brand__name {
+    font-size: 1rem;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: min(52vw, 14rem);
+}
+
+body.app-portal-pengasuh .pg-shell-menu-btn {
+    min-height: 48px;
+    min-width: 48px;
+    padding: 0.5rem 0.85rem;
+    border-radius: 0.65rem;
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    background: rgba(255, 255, 255, 0.12);
+    color: #fff;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+body.app-portal-pengasuh .pg-shell-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.35rem;
+    padding: 0.55rem 0.65rem;
+    background: #f3f5f8;
+    border-bottom: 1px solid #dde3ea;
+    position: sticky;
+    top: 0;
+    z-index: 20;
+}
+
+body.app-portal-pengasuh .pg-shell-tabs__link {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 48px;
+    padding: 0.4rem 0.35rem;
+    border-radius: 0.7rem;
+    text-decoration: none;
+    color: #334155;
+    font-size: 16px;
+    font-weight: 600;
+    background: transparent;
+}
+
+body.app-portal-pengasuh .pg-shell-tabs__link.is-active {
+    background: #fff;
+    color: #1e3a5f;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
+}
+
+body.app-portal-pengasuh .pg-putuskan {
+    max-width: 28rem;
+    margin: 0 auto;
+    padding: 0.75rem 0.75rem 5rem;
+}
+
+body.app-portal-pengasuh .pg-putuskan__empty {
+    text-align: center;
+    padding: 2.5rem 1rem;
+    color: #64748b;
+    font-size: 16px;
+}
+
+body.app-portal-pengasuh .pg-putuskan-card {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 0.9rem;
+    padding: 0.9rem;
+    margin-bottom: 0.75rem;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+}
+
+body.app-portal-pengasuh .pg-putuskan-card--attention {
+    border-color: #f59e0b;
+    background: #fffbeb;
+}
+
+body.app-portal-pengasuh .pg-putuskan-card__head {
+    cursor: pointer;
+    user-select: none;
+}
+
+body.app-portal-pengasuh .pg-putuskan-card__title {
+    font-size: 1.125rem;
+    font-weight: 700;
+    margin: 0 0 0.15rem;
+    color: #0f172a;
+}
+
+body.app-portal-pengasuh .pg-putuskan-card__sub {
+    color: #475569;
+    margin: 0 0 0.65rem;
+    font-size: 16px;
+}
+
+body.app-portal-pengasuh .pg-putuskan-answers {
+    list-style: none;
+    padding: 0;
+    margin: 0 0 0.65rem;
+}
+
+body.app-portal-pengasuh .pg-putuskan-answers li {
+    padding: 0.35rem 0;
+    border-top: 1px solid #eef2f7;
+    font-size: 16px;
+}
+
+body.app-portal-pengasuh .pg-putuskan-answers li:first-child {
+    border-top: 0;
+}
+
+body.app-portal-pengasuh .pg-putuskan-answers__k {
+    display: block;
+    color: #64748b;
+    font-size: 0.9rem;
+}
+
+body.app-portal-pengasuh .pg-putuskan-filter {
+    color: #64748b;
+    margin: 0 0 0.75rem;
+    font-size: 16px;
+}
+
+body.app-portal-pengasuh .pg-putuskan-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.45rem;
+}
+
+body.app-portal-pengasuh .pg-putuskan-actions--hari {
+    grid-template-columns: 1fr 1fr;
+}
+
+body.app-portal-pengasuh .pg-putuskan-actions form {
+    margin: 0;
+}
+
+body.app-portal-pengasuh .pg-putuskan-actions .btn,
+body.app-portal-pengasuh .pg-putuskan-btn {
+    min-height: 48px;
+    width: 100%;
+    font-size: 16px;
+    font-weight: 650;
+    border-radius: 0.7rem;
+}
+
+body.app-portal-pengasuh .pg-putuskan-btn--ok {
+    background: #15803d;
+    border-color: #15803d;
+    color: #fff;
+}
+
+body.app-portal-pengasuh .pg-putuskan-btn--ok.pg-putuskan-btn--saran {
+    box-shadow: inset 0 0 0 2px #bbf7d0, 0 0 0 2px #15803d;
+    font-weight: 800;
+}
+
+body.app-portal-pengasuh .pg-putuskan-btn--no {
+    background: #fff;
+    border: 2px solid #dc2626;
+    color: #b91c1c;
+}
+
+body.app-portal-pengasuh .pg-putuskan-ubah {
+    display: inline-block;
+    margin-top: 0.55rem;
+    font-size: 15px;
+    color: #475569;
+}
+
+body.app-portal-pengasuh .pg-putuskan-detail {
+    display: none;
+    margin-top: 0.75rem;
+    padding-top: 0.65rem;
+    border-top: 1px dashed #cbd5e1;
+    color: #334155;
+}
+
+body.app-portal-pengasuh .pg-putuskan-card.is-open .pg-putuskan-detail {
+    display: block;
+}
+
+body.app-portal-pengasuh .pg-putuskan-badge {
+    display: inline-block;
+    padding: 0.15rem 0.45rem;
+    border-radius: 999px;
+    font-size: 0.85rem;
+    font-weight: 700;
+}
+
+body.app-portal-pengasuh .pg-putuskan-badge--ok {
+    background: #dcfce7;
+    color: #166534;
+}
+
+body.app-portal-pengasuh .pg-putuskan-badge--warn {
+    background: #fef3c7;
+    color: #92400e;
+}
+
+body.app-portal-pengasuh .pg-putuskan-section-label {
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: #64748b;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin: 1rem 0 0.45rem;
+}
+
+body.app-portal-pengasuh .pg-shell-stub {
+    max-width: 28rem;
+    margin: 0 auto;
+    padding: 2rem 1rem;
+    text-align: center;
+    color: #64748b;
+    font-size: 16px;
+}
