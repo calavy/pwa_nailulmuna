@@ -25,9 +25,6 @@ $pgLogoInitial = (string) ($appLogoInitial ?? 'P');
                 <li>
                     <a class="dropdown-item" href="<?= htmlspecialchars(app_href('/settings/profil.php')) ?>">Profil saya</a>
                 </li>
-                <li>
-                    <a class="dropdown-item" href="<?= htmlspecialchars(app_href('/pengasuh/dashboard.php')) ?>">Dashboard lama</a>
-                </li>
                 <li><hr class="dropdown-divider"></li>
                 <li>
                     <a class="dropdown-item text-danger" href="<?= htmlspecialchars(app_href('/logout.php')) ?>">Keluar</a>
