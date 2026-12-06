@@ -267,10 +267,12 @@ body.app-portal-pengasuh .pg-putuskan-btn--no {
 }
 
 body.app-portal-pengasuh .pg-putuskan-ubah {
-    display: inline-block;
-    margin: 0.15rem 0 0;
-    padding: 0;
-    min-height: auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0.25rem 0 0;
+    padding: 0.65rem 0.25rem;
+    min-height: 48px;
     width: auto;
     font-size: 16px;
     font-weight: 600;
@@ -278,6 +280,7 @@ body.app-portal-pengasuh .pg-putuskan-ubah {
     text-decoration: underline;
     border: 0;
     background: transparent;
+    box-shadow: none;
 }
 
 body.app-portal-pengasuh .pg-putuskan-detail {
