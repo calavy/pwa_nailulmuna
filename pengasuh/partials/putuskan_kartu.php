@@ -28,7 +28,7 @@ $alasanPenanda = trim((string) ($iz['alasan_penanda'] ?? ''));
 $alpaCount = (int) ($alpaCek['alpa_count'] ?? 0);
 $alpaHari = (int) ($alpaCek['hari'] ?? 0);
 $alpaMsg = trim((string) ($alpaCek['message'] ?? ''));
-$attention = $statusAlpa !== 'terpenuhi' || (!empty($alpaCek['subject']) && empty($alpaCek['allowed']));
+$attention = $statusAlpa !== 'Terpenuhi' || (!empty($alpaCek['subject']) && empty($alpaCek['allowed']));
 $izTanggal = app_format_izin_rentang(
     (string) ($iz['tanggal_mulai'] ?? ''),
     (string) ($iz['tanggal_selesai'] ?? ''),
@@ -37,57 +37,62 @@ $izTanggal = app_format_izin_rentang(
 );
 $hariTeks = $hariIzin . ' hari';
 if ($saranHari > 0) {
-    $hariTeks .= ' (saran petugas: ' . $saranHari . ' hari)';
+    $hariTeks .= ' · saran petugas ' . $saranHari . ' hari';
 }
-$badgeClass = $statusAlpa === 'terpenuhi' ? 'pg-putuskan-badge--ok' : 'pg-putuskan-badge--warn';
+$badgeClass = $statusAlpa === 'Terpenuhi' ? 'pg-putuskan-badge--ok' : 'pg-putuskan-badge--warn';
 ?>
 <article class="pg-putuskan-card pg-izin-card<?= $attention ? ' pg-putuskan-card--attention' : '' ?>">
-    <div class="pg-putuskan-card__head" data-pg-putuskan-toggle role="button" tabindex="0" aria-expanded="false">
-        <h2 class="pg-putuskan-card__title"><?= htmlspecialchars($nama) ?></h2>
-        <p class="pg-putuskan-card__sub"><?= htmlspecialchars($tingkat) ?> · <?= htmlspecialchars($jenisLabel) ?></p>
+    <button type="button" class="pg-putuskan-card__head" data-pg-putuskan-toggle aria-expanded="false">
+        <span class="pg-putuskan-card__title"><?= htmlspecialchars($nama) ?></span>
+        <span class="pg-putuskan-card__sub"><?= htmlspecialchars($tingkat) ?> · <?= htmlspecialchars($jenisLabel) ?></span>
         <ul class="pg-putuskan-answers">
             <li>
-                <span class="pg-putuskan-answers__k">Berapa hari</span>
-                <?= htmlspecialchars($hariTeks) ?>
+                <span class="pg-putuskan-answers__k">BERAPA HARI</span>
+                <span class="pg-putuskan-answers__v"><?= htmlspecialchars($hariTeks) ?></span>
             </li>
             <li>
-                <span class="pg-putuskan-answers__k">Alasan</span>
-                <?= htmlspecialchars($alasanSatu) ?>
+                <span class="pg-putuskan-answers__k">ALASAN</span>
+                <span class="pg-putuskan-answers__v"><?= htmlspecialchars($alasanSatu) ?></span>
             </li>
             <li>
-                <span class="pg-putuskan-answers__k">Syarat alpa</span>
+                <span class="pg-putuskan-answers__k">SYARAT ALPA</span>
                 <span class="pg-putuskan-badge <?= $badgeClass ?>"><?= htmlspecialchars($statusAlpa) ?></span>
             </li>
         </ul>
-        <p class="pg-putuskan-filter">
+        <span class="pg-putuskan-filter">
             Disaring oleh <?= htmlspecialchars($petugasNama !== '' ? $petugasNama : 'petugas') ?>
-        </p>
-    </div>
+        </span>
+    </button>
 
+    <p class="pg-putuskan-setujui-label">SETUJUI UNTUK</p>
     <div class="pg-putuskan-actions pg-putuskan-actions--hari">
-        <?php foreach ([3, 2, 1] as $hariTombol): ?>
+        <?php foreach ([3, 2, 1] as $hariTombol):
+            $isSaran = $saranHari === $hariTombol;
+            $btnClass = $isSaran ? 'pg-putuskan-btn--ok pg-putuskan-btn--saran' : 'pg-putuskan-btn--outline';
+            ?>
             <form method="post" action="<?= htmlspecialchars($izinAksiHref) ?>" class="pg-izin-hari-form">
                 <input type="hidden" name="action" value="setujui_pengasuh">
                 <input type="hidden" name="izin_id" value="<?= (int) ($iz['id'] ?? 0) ?>">
                 <input type="hidden" name="hari" value="<?= $hariTombol ?>">
-                <button type="submit" class="btn pg-putuskan-btn pg-putuskan-btn--ok<?= $saranHari === $hariTombol ? ' pg-putuskan-btn--saran' : '' ?>">
-                    Setujui <?= $hariTombol ?> hari<?= $saranHari === $hariTombol ? ' ★' : '' ?>
+                <button type="submit" class="btn pg-putuskan-btn <?= $btnClass ?>">
+                    <?= $hariTombol ?> hari
                 </button>
             </form>
         <?php endforeach; ?>
-        <form method="post" action="<?= htmlspecialchars($izinAksiHref) ?>" class="pg-izin-tolak-form" data-confirm="Tolak permohonan izin ini?">
-            <input type="hidden" name="action" value="tolak_pengasuh">
-            <input type="hidden" name="izin_id" value="<?= (int) ($iz['id'] ?? 0) ?>">
-            <button type="submit" class="btn pg-putuskan-btn pg-putuskan-btn--no">Tolak</button>
-        </form>
     </div>
 
-    <form method="post" action="<?= htmlspecialchars($izinAksiHref) ?>" class="pg-izin-setujui-form d-inline"
+    <form method="post" action="<?= htmlspecialchars($izinAksiHref) ?>" class="pg-izin-tolak-form pg-putuskan-tolak" data-confirm="Tolak permohonan izin ini?">
+        <input type="hidden" name="action" value="tolak_pengasuh">
+        <input type="hidden" name="izin_id" value="<?= (int) ($iz['id'] ?? 0) ?>">
+        <button type="submit" class="btn pg-putuskan-btn pg-putuskan-btn--no">Tolak</button>
+    </form>
+
+    <form method="post" action="<?= htmlspecialchars($izinAksiHref) ?>" class="pg-izin-setujui-form"
         <?= perizinan_pengasuh_setujui_form_attrs($pdo, $iz, $nama, $izTanggal, $alpaCek) ?>>
         <input type="hidden" name="action" value="setujui_pengasuh">
         <input type="hidden" name="izin_id" value="<?= (int) ($iz['id'] ?? 0) ?>">
         <input type="hidden" name="ubah_jadwal" value="1">
-        <button type="submit" class="btn btn-link pg-putuskan-ubah px-0">Ubah jadwal</button>
+        <button type="submit" class="btn btn-link pg-putuskan-ubah">Ubah jadwal</button>
     </form>
 
     <div class="pg-putuskan-detail">
@@ -110,6 +115,6 @@ $badgeClass = $statusAlpa === 'terpenuhi' ? 'pg-putuskan-badge--ok' : 'pg-putusk
         <?php if ($alasanPenanda !== ''): ?>
             <p class="mb-2"><strong>Catatan penanda:</strong> <?= htmlspecialchars($alasanPenanda) ?></p>
         <?php endif; ?>
-        <p class="mb-0 text-muted">Foto rekomendasi kesehatan ditampilkan bila sudah tersedia di berkas izin (belum ada di kartu ini).</p>
+        <p class="mb-0 pg-putuskan-detail__note">Foto rekomendasi kesehatan ditampilkan bila sudah tersedia di berkas izin (belum ada di kartu ini).</p>
     </div>
 </article>

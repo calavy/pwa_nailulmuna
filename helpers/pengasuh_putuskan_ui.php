@@ -26,19 +26,19 @@ function pengasuh_putuskan_status_alpa(PDO $pdo, array $iz, array $alpaCek): str
     $lolos = !$melewati && (empty($alpaCek['subject']) || !empty($alpaCek['allowed']));
 
     if ($darurat) {
-        return 'dilewati darurat';
+        return 'Dilewati: darurat';
     }
     if ($sakit) {
-        return 'dilewati sakit';
+        return 'Dilewati: sakit';
     }
     if ($khusus && !$lolos) {
-        return 'dilewati darurat';
+        return 'Dilewati: darurat';
     }
     if ($lolos) {
-        return 'terpenuhi';
+        return 'Terpenuhi';
     }
 
-    return 'terpenuhi';
+    return 'Terpenuhi';
 }
 
 /**
@@ -66,10 +66,8 @@ function pengasuh_putuskan_jenis_label(PDO $pdo, array $iz): string
  */
 function pengasuh_putuskan_alasan_satu_kalimat(array $iz): string
 {
+    // Hanya alasan permohonan — jangan pakai petugas_catatan (sering mengulang saran hari).
     $alasan = trim((string) ($iz['alasan'] ?? ''));
-    if ($alasan === '') {
-        $alasan = trim((string) ($iz['petugas_catatan'] ?? ''));
-    }
     if ($alasan === '') {
         return 'Tidak ada alasan tertulis.';
     }
