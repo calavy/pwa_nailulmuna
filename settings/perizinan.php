@@ -232,7 +232,10 @@ require_once __DIR__ . '/../includes/header.php';
                                     <input type="number" min="1" max="90" class="form-control form-control-sm" name="izin_alpa_keluar_hari" value="<?= (int) $cfg['keluar_hari'] ?>">
                                 </div>
                             </div>
-                            <p class="small text-muted mb-0 mt-2">Berlaku sama untuk izin keluar biasa dan izin syar'i (termasuk semua keperluan portal wali). Contoh: ≥ 3 ALPA dalam 4 hari → blokir setujui.</p>
+                            <p class="small text-muted mb-0 mt-2">
+                                Kelompok ini mencakup izin keluar (termasuk tugas kelas, tugas pondok, dan keperluan pribadi),
+                                serta izin syar'i — termasuk izin pulang yang diajukan wali.
+                            </p>
                         </div>
                     </div>
                     <div class="col-md-6">
@@ -249,9 +252,16 @@ require_once __DIR__ . '/../includes/header.php';
                                     <input type="number" min="1" max="90" class="form-control form-control-sm" name="izin_alpa_pulang_hari" value="<?= (int) $cfg['pulang_hari'] ?>">
                                 </div>
                             </div>
+                            <p class="small text-muted mb-0 mt-2">
+                                Hanya untuk jenis <strong>PULANG</strong> dan <strong>TUGAS</strong> (jenis lama).
+                                Tugas kelas dan tugas pondok <strong>tidak</strong> termasuk di sini.
+                            </p>
                         </div>
                     </div>
                 </div>
+                <p class="small text-muted mb-0 mt-3">
+                    Izin sakit tidak dikenai batas ALPA. Perubahan angka di atas langsung berlaku.
+                </p>
                 <div class="border rounded-3 p-3 mt-3">
                     <div class="fw-semibold mb-2">Admin yang boleh lewati syarat ALPA</div>
                     <p class="small text-muted mb-2">Admin super selalu boleh. Centang pengguna admin/pengurus tambahan yang ditunjuk untuk menyetujui izin meski ALPA tidak memenuhi syarat.</p>
