@@ -25,6 +25,18 @@ function izin_mode_pantau_ensure(PDO $pdo): void
         'izin_khusus' => 'ALTER TABLE perizinan ADD COLUMN izin_khusus TINYINT(1) NOT NULL DEFAULT 0',
         'melewati_syarat_alpa' => 'ALTER TABLE perizinan ADD COLUMN melewati_syarat_alpa TINYINT(1) NOT NULL DEFAULT 0',
         'alasan_penanda' => 'ALTER TABLE perizinan ADD COLUMN alasan_penanda VARCHAR(255) NULL DEFAULT NULL',
+        'jalur_izin' => 'ALTER TABLE perizinan ADD COLUMN jalur_izin VARCHAR(16) NULL DEFAULT NULL',
+        'keluar_jenis' => 'ALTER TABLE perizinan ADD COLUMN keluar_jenis VARCHAR(32) NULL DEFAULT NULL',
+        'keluar_grup' => 'ALTER TABLE perizinan ADD COLUMN keluar_grup VARCHAR(40) NULL DEFAULT NULL',
+        'penanggung_jawab_izin' => 'ALTER TABLE perizinan ADD COLUMN penanggung_jawab_izin VARCHAR(120) NULL DEFAULT NULL',
+        'tahap_izin' => 'ALTER TABLE perizinan ADD COLUMN tahap_izin VARCHAR(16) NULL DEFAULT NULL',
+        'petugas_user_id' => 'ALTER TABLE perizinan ADD COLUMN petugas_user_id INT NULL DEFAULT NULL',
+        'petugas_nama' => 'ALTER TABLE perizinan ADD COLUMN petugas_nama VARCHAR(120) NULL DEFAULT NULL',
+        'petugas_saran_hari' => 'ALTER TABLE perizinan ADD COLUMN petugas_saran_hari SMALLINT NULL DEFAULT NULL',
+        'petugas_catatan' => 'ALTER TABLE perizinan ADD COLUMN petugas_catatan VARCHAR(500) NULL DEFAULT NULL',
+        'hari_diajukan' => 'ALTER TABLE perizinan ADD COLUMN hari_diajukan SMALLINT NULL DEFAULT NULL',
+        'hari_disetujui' => 'ALTER TABLE perizinan ADD COLUMN hari_disetujui SMALLINT NULL DEFAULT NULL',
+        'alasan_khusus' => 'ALTER TABLE perizinan ADD COLUMN alasan_khusus VARCHAR(500) NULL DEFAULT NULL',
     ];
     foreach ($tambah as $kolom => $sql) {
         if (column_exists($pdo, 'perizinan', $kolom)) {

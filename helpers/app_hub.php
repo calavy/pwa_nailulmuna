@@ -107,12 +107,15 @@ function app_hub_registry(): array
             'landing' => '/perizinan/hub.php',
             'tabs' => [
                 ['path' => '/perizinan/permohonan.php', 'label' => 'Pengajuan'],
+                ['path' => '/perizinan/keluar.php', 'label' => 'Izin keluar'],
+                ['path' => '/perizinan/saringan.php', 'label' => 'Saringan'],
                 ['path' => '/perizinan/index.php', 'label' => 'Persetujuan'],
                 ['path' => '/pengasuh/perizinan.php', 'label' => 'Pengasuh'],
                 ['path' => '/perizinan/rekap_aktif.php', 'label' => 'Rekap aktif'],
                 ['path' => '/perizinan/penepian_keaktifan.php', 'label' => 'Santri Sedang Cuti'],
                 ['path' => '/perizinan/izin_tetap.php', 'label' => 'Izin tetap'],
                 ['path' => '/perizinan/izin_rombongan.php', 'label' => 'Izin rombongan'],
+                ['path' => '/perizinan/laporan_petugas.php', 'label' => 'Laporan petugas'],
             ],
         ],
         'kalender_ta' => [
