@@ -17,6 +17,9 @@ ensure_pondok_settings_defaults($pdo);
 perizinan_approval_ensure_schema($pdo);
 perizinan_syari_kategori_ensure_schema($pdo);
 
+$bolehUbahAmbangAlpa = strtolower((string) ($_SESSION['user']['role'] ?? '')) === 'admin'
+    || (function_exists('is_super_admin') && is_super_admin());
+
 $fields = [
     'izin_alpa_batas_enabled',
     'izin_alpa_keluar_max',
@@ -28,10 +31,20 @@ $fields = [
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_perizinan_settings') {
     save_setting($pdo, 'izin_alpa_batas_enabled', isset($_POST['izin_alpa_batas_enabled']) ? '1' : '0');
-    save_setting($pdo, 'izin_alpa_keluar_max', (string) max(0, (int) ($_POST['izin_alpa_keluar_max'] ?? 3)));
-    save_setting($pdo, 'izin_alpa_keluar_hari', (string) max(1, (int) ($_POST['izin_alpa_keluar_hari'] ?? 4)));
-    save_setting($pdo, 'izin_alpa_pulang_max', (string) max(0, (int) ($_POST['izin_alpa_pulang_max'] ?? 3)));
-    save_setting($pdo, 'izin_alpa_pulang_hari', (string) max(1, (int) ($_POST['izin_alpa_pulang_hari'] ?? 4)));
+    if ($bolehUbahAmbangAlpa) {
+        $sebelumAmbang = perizinan_alpa_batas_angka_sekarang($pdo);
+        $sesudahAmbang = [
+            'izin_alpa_keluar_max' => (string) max(0, (int) ($_POST['izin_alpa_keluar_max'] ?? 3)),
+            'izin_alpa_keluar_hari' => (string) max(1, (int) ($_POST['izin_alpa_keluar_hari'] ?? 4)),
+            'izin_alpa_pulang_max' => (string) max(0, (int) ($_POST['izin_alpa_pulang_max'] ?? 3)),
+            'izin_alpa_pulang_hari' => (string) max(1, (int) ($_POST['izin_alpa_pulang_hari'] ?? 4)),
+        ];
+        foreach ($sesudahAmbang as $kunci => $nilai) {
+            save_setting($pdo, $kunci, $nilai);
+        }
+        $olehNama = trim((string) ($_SESSION['user']['nama'] ?? $_SESSION['user']['username'] ?? 'admin'));
+        perizinan_alpa_batas_catat_perubahan($pdo, $sebelumAmbang, $sesudahAmbang, $olehNama);
+    }
     $bypassIds = [];
     foreach ((array) ($_POST['izin_alpa_bypass_user_ids'] ?? []) as $uidRaw) {
         $uid = (int) $uidRaw;
@@ -59,6 +72,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
 }
 
 $cfg = perizinan_alpa_settings($pdo);
+$catatanAmbangAlpa = perizinan_alpa_batas_catatan_terakhir($pdo);
 $syariKategoriCfg = perizinan_syari_kategori_settings($pdo);
 $hidmahKategoriCfg = izin_tetap_hidmah_kategori_settings($pdo);
 $bypassUserIds = perizinan_alpa_bypass_user_ids($pdo);
@@ -224,12 +238,12 @@ require_once __DIR__ . '/../includes/header.php';
                             <div class="row g-2">
                                 <div class="col-6">
                                     <label class="form-label small mb-0">Blokir jika ALPA ≥</label>
-                                    <input type="number" min="0" max="99" class="form-control form-control-sm" name="izin_alpa_keluar_max" value="<?= (int) $cfg['keluar_max'] ?>">
+                                    <input type="number" min="0" max="99" class="form-control form-control-sm" name="izin_alpa_keluar_max" value="<?= (int) $cfg['keluar_max'] ?>" <?= $bolehUbahAmbangAlpa ? '' : 'disabled' ?>>
                                     <div class="form-text">0 = tanpa batas</div>
                                 </div>
                                 <div class="col-6">
                                     <label class="form-label small mb-0">Dalam (hari)</label>
-                                    <input type="number" min="1" max="90" class="form-control form-control-sm" name="izin_alpa_keluar_hari" value="<?= (int) $cfg['keluar_hari'] ?>">
+                                    <input type="number" min="1" max="90" class="form-control form-control-sm" name="izin_alpa_keluar_hari" value="<?= (int) $cfg['keluar_hari'] ?>" <?= $bolehUbahAmbangAlpa ? '' : 'disabled' ?>>
                                 </div>
                             </div>
                             <p class="small text-muted mb-0 mt-2">
@@ -244,12 +258,12 @@ require_once __DIR__ . '/../includes/header.php';
                             <div class="row g-2">
                                 <div class="col-6">
                                     <label class="form-label small mb-0">Blokir jika ALPA ≥</label>
-                                    <input type="number" min="0" max="99" class="form-control form-control-sm" name="izin_alpa_pulang_max" value="<?= (int) $cfg['pulang_max'] ?>">
+                                    <input type="number" min="0" max="99" class="form-control form-control-sm" name="izin_alpa_pulang_max" value="<?= (int) $cfg['pulang_max'] ?>" <?= $bolehUbahAmbangAlpa ? '' : 'disabled' ?>>
                                     <div class="form-text">0 = tanpa batas</div>
                                 </div>
                                 <div class="col-6">
                                     <label class="form-label small mb-0">Dalam (hari)</label>
-                                    <input type="number" min="1" max="90" class="form-control form-control-sm" name="izin_alpa_pulang_hari" value="<?= (int) $cfg['pulang_hari'] ?>">
+                                    <input type="number" min="1" max="90" class="form-control form-control-sm" name="izin_alpa_pulang_hari" value="<?= (int) $cfg['pulang_hari'] ?>" <?= $bolehUbahAmbangAlpa ? '' : 'disabled' ?>>
                                 </div>
                             </div>
                             <p class="small text-muted mb-0 mt-2">
@@ -261,7 +275,15 @@ require_once __DIR__ . '/../includes/header.php';
                 </div>
                 <p class="small text-muted mb-0 mt-3">
                     Izin sakit tidak dikenai batas ALPA. Perubahan angka di atas langsung berlaku.
+                    <?php if (!$bolehUbahAmbangAlpa): ?> Hanya admin yang dapat mengubah angka ambang.<?php endif; ?>
                 </p>
+                <?php if ($bolehUbahAmbangAlpa && ($catatanAmbangAlpa['pada'] ?? '') !== ''): ?>
+                    <p class="small mb-0 mt-2">
+                        Terakhir diubah oleh <?= htmlspecialchars(($catatanAmbangAlpa['oleh'] !== '' ? $catatanAmbangAlpa['oleh'] : 'admin')) ?>
+                        pada <?= htmlspecialchars((string) $catatanAmbangAlpa['pada']) ?>:
+                        <?= htmlspecialchars((string) ($catatanAmbangAlpa['ringkas'] ?? '')) ?>
+                    </p>
+                <?php endif; ?>
                 <div class="border rounded-3 p-3 mt-3">
                     <div class="fw-semibold mb-2">Admin yang boleh lewati syarat ALPA</div>
                     <p class="small text-muted mb-2">Admin super selalu boleh. Centang pengguna admin/pengurus tambahan yang ditunjuk untuk menyetujui izin meski ALPA tidak memenuhi syarat.</p>

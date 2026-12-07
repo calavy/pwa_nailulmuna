@@ -245,6 +245,81 @@ function perizinan_alpa_settings(PDO $pdo): array
     ];
 }
 
+/** @return list<string> */
+function perizinan_alpa_batas_kunci_angka(): array
+{
+    return [
+        'izin_alpa_keluar_max',
+        'izin_alpa_keluar_hari',
+        'izin_alpa_pulang_max',
+        'izin_alpa_pulang_hari',
+    ];
+}
+
+/**
+ * Baca empat ambang angka dari app_settings (string tersimpan).
+ *
+ * @return array<string, string>
+ */
+function perizinan_alpa_batas_angka_sekarang(PDO $pdo): array
+{
+    $out = [];
+    foreach (perizinan_alpa_batas_kunci_angka() as $kunci) {
+        $default = ($kunci === 'izin_alpa_keluar_hari' || $kunci === 'izin_alpa_pulang_hari') ? '4' : '3';
+        $out[$kunci] = (string) app_setting($pdo, $kunci, $default);
+    }
+
+    return $out;
+}
+
+/**
+ * Catat siapa/kapan dan ringkas lama → baru bila salah satu ambang angka berubah.
+ *
+ * @param array<string, string> $sebelum
+ * @param array<string, string> $sesudah
+ */
+function perizinan_alpa_batas_catat_perubahan(PDO $pdo, array $sebelum, array $sesudah, string $olehNama): void
+{
+    $potongan = [];
+    $label = [
+        'izin_alpa_keluar_max' => 'keluar_max',
+        'izin_alpa_keluar_hari' => 'keluar_hari',
+        'izin_alpa_pulang_max' => 'pulang_max',
+        'izin_alpa_pulang_hari' => 'pulang_hari',
+    ];
+    foreach (perizinan_alpa_batas_kunci_angka() as $kunci) {
+        $lama = (string) ($sebelum[$kunci] ?? '');
+        $baru = (string) ($sesudah[$kunci] ?? '');
+        if ($lama === $baru) {
+            continue;
+        }
+        $nama = $label[$kunci] ?? $kunci;
+        $potongan[] = $nama . ' ' . $lama . '→' . $baru;
+    }
+    if ($potongan === []) {
+        return;
+    }
+    $oleh = trim($olehNama);
+    if ($oleh === '') {
+        $oleh = 'admin';
+    }
+    save_setting($pdo, 'izin_alpa_batas_diubah_oleh', mb_substr($oleh, 0, 120));
+    save_setting($pdo, 'izin_alpa_batas_diubah_pada', date('Y-m-d H:i:s'));
+    save_setting($pdo, 'izin_alpa_batas_diubah_ringkas', mb_substr(implode('; ', $potongan), 0, 500));
+}
+
+/**
+ * @return array{oleh:string,pada:string,ringkas:string}
+ */
+function perizinan_alpa_batas_catatan_terakhir(PDO $pdo): array
+{
+    return [
+        'oleh' => trim((string) app_setting($pdo, 'izin_alpa_batas_diubah_oleh', '')),
+        'pada' => trim((string) app_setting($pdo, 'izin_alpa_batas_diubah_pada', '')),
+        'ringkas' => trim((string) app_setting($pdo, 'izin_alpa_batas_diubah_ringkas', '')),
+    ];
+}
+
 /** Hitung jumlah ALPA santri dalam N hari kalender (inklusif). */
 function perizinan_alpa_hitung(PDO $pdo, int $santriId, int $hariWindow, ?string $refDate = null): int
 {
