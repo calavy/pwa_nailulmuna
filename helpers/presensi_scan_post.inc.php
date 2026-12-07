@@ -10,6 +10,10 @@ declare(strict_types=1);
     if (sesi_presensi_jendela_wajib($pdo)) {
         sesi_presensi_tutup_yang_lewat_batas($pdo);
     }
+    if (!function_exists('presensi_scan_perangkat_resolve_request')) {
+        require_once __DIR__ . '/presensi_scan_perangkat.php';
+    }
+    $scanPerangkatId = 0;
     kegiatan_khusus_ensure_schema_deferred($pdo);
     $scanClock = presensi_scan_resolve_clock($_POST, [
         'trust_delayed_client' => presensi_scan_trust_delayed_client_clock($_POST),
@@ -83,6 +87,13 @@ declare(strict_types=1);
             $resultMessage = 'Peringatan: kode QR tidak terdaftar (santri, pembimbing, atau munawib).';
         } elseif ($santri) {
             unset($_SESSION['munawib_scan_pending']);
+            $devGate = presensi_scan_perangkat_resolve_request($pdo, $_POST);
+            if (empty($devGate['diizinkan'])) {
+                $resultType = 'warning';
+                $resultMessage = (string) ($devGate['alasan'] ?? 'HP ini belum terdaftar sebagai perangkat scan.');
+                goto end_scan_process;
+            }
+            $scanPerangkatId = (int) ($devGate['perangkat_id'] ?? 0);
             $izinSelesaiMsg = $izinSelesaiMsgPreset;
             if ($izinSelesaiMsg === '') {
                 $izinSelesai = perizinan_selesai_dari_scan_kartu($pdo, (int) $santri['id'], $createdBy);
@@ -207,17 +218,35 @@ declare(strict_types=1);
                     $resultMessage = 'Presensi kegiatan khusus sudah tercatat untuk ' . $santri['nama_santri'] . '.';
                     goto end_scan_process;
                 }
-                $insKhusus = $pdo->prepare('
-                    INSERT INTO presensi_kegiatan_khusus (kegiatan_khusus_id, santri_id, tanggal, jam, created_by)
-                    VALUES (:kid, :sid, :tgl, :jam, :by)
-                ');
-                $insKhusus->execute([
-                    'kid' => (int) ($kegiatanKhusus['id'] ?? 0),
-                    'sid' => (int) ($santri['id'] ?? 0),
-                    'tgl' => $tanggal,
-                    'jam' => $jam,
-                    'by' => $createdBy,
-                ]);
+                if ($scanPerangkatId > 0 && column_exists($pdo, 'presensi_kegiatan_khusus', 'scan_perangkat_id')) {
+                    $insKhusus = $pdo->prepare('
+                        INSERT INTO presensi_kegiatan_khusus (kegiatan_khusus_id, santri_id, tanggal, jam, created_by, scan_perangkat_id)
+                        VALUES (:kid, :sid, :tgl, :jam, :by, :dev)
+                    ');
+                    $insKhusus->execute([
+                        'kid' => (int) ($kegiatanKhusus['id'] ?? 0),
+                        'sid' => (int) ($santri['id'] ?? 0),
+                        'tgl' => $tanggal,
+                        'jam' => $jam,
+                        'by' => $createdBy,
+                        'dev' => $scanPerangkatId,
+                    ]);
+                } else {
+                    $insKhusus = $pdo->prepare('
+                        INSERT INTO presensi_kegiatan_khusus (kegiatan_khusus_id, santri_id, tanggal, jam, created_by)
+                        VALUES (:kid, :sid, :tgl, :jam, :by)
+                    ');
+                    $insKhusus->execute([
+                        'kid' => (int) ($kegiatanKhusus['id'] ?? 0),
+                        'sid' => (int) ($santri['id'] ?? 0),
+                        'tgl' => $tanggal,
+                        'jam' => $jam,
+                        'by' => $createdBy,
+                    ]);
+                }
+                if ($scanPerangkatId > 0) {
+                    presensi_scan_perangkat_tandai_pakai($pdo, $scanPerangkatId);
+                }
                 $resultType = 'success';
                 $resultMessage = 'Santri hadir kegiatan khusus: ' . $santri['nama_santri']
                     . ' · ' . (string) ($kegiatanKhusus['nama_kegiatan'] ?? 'Kegiatan')
@@ -286,13 +315,26 @@ declare(strict_types=1);
                     (bool) ($scanClock['from_client'] ?? false)
                 );
                 if (($decision['action'] ?? '') === 'replace') {
-                    $updPres = $pdo->prepare('UPDATE presensi SET jam_presensi = :jam, catatan = :catatan WHERE id = :id');
-                    $updPres->execute([
-                        'jam' => $jam,
-                        'catatan' => $catatan,
-                        'id' => (int) $existing['id'],
-                    ]);
+                    if ($scanPerangkatId > 0 && column_exists($pdo, 'presensi', 'scan_perangkat_id')) {
+                        $updPres = $pdo->prepare('UPDATE presensi SET jam_presensi = :jam, catatan = :catatan, scan_perangkat_id = :dev WHERE id = :id');
+                        $updPres->execute([
+                            'jam' => $jam,
+                            'catatan' => $catatan,
+                            'dev' => $scanPerangkatId,
+                            'id' => (int) $existing['id'],
+                        ]);
+                    } else {
+                        $updPres = $pdo->prepare('UPDATE presensi SET jam_presensi = :jam, catatan = :catatan WHERE id = :id');
+                        $updPres->execute([
+                            'jam' => $jam,
+                            'catatan' => $catatan,
+                            'id' => (int) $existing['id'],
+                        ]);
+                    }
                     $presensiRowId = (int) $existing['id'];
+                    if ($scanPerangkatId > 0) {
+                        presensi_scan_perangkat_tandai_pakai($pdo, $scanPerangkatId);
+                    }
                     if ($clientUuidPresensi !== '') {
                         offline_sync_log_write(
                             $pdo,
@@ -322,23 +364,46 @@ declare(strict_types=1);
                     goto end_scan_process;
                 }
             } else {
-                $insert = $pdo->prepare('
-                    INSERT INTO presensi (santri_id, kegiatan_id, jadwal_kegiatan_id, pkpps_jadwal_id, tanggal_presensi, jam_presensi, status_presensi, kalender_hijriyah, created_by, catatan)
-                    VALUES (:santri_id, :kegiatan_id, :jid, :pjid, :tanggal_presensi, :jam_presensi, :status_presensi, :kalender_hijriyah, :created_by, :catatan)
-                ');
-                $insert->execute([
-                    'santri_id' => (int) $santri['id'],
-                    'kegiatan_id' => $kegiatanId,
-                    'jid' => $jadwalId > 0 ? $jadwalId : null,
-                    'pjid' => $pkppsJadwalId > 0 ? $pkppsJadwalId : null,
-                    'tanggal_presensi' => $tanggal,
-                    'jam_presensi' => $jam,
-                    'status_presensi' => 'HADIR',
-                    'kalender_hijriyah' => $hijri,
-                    'created_by' => $createdBy,
-                    'catatan' => $catatan,
-                ]);
+                if ($scanPerangkatId > 0 && column_exists($pdo, 'presensi', 'scan_perangkat_id')) {
+                    $insert = $pdo->prepare('
+                        INSERT INTO presensi (santri_id, kegiatan_id, jadwal_kegiatan_id, pkpps_jadwal_id, tanggal_presensi, jam_presensi, status_presensi, kalender_hijriyah, created_by, catatan, scan_perangkat_id)
+                        VALUES (:santri_id, :kegiatan_id, :jid, :pjid, :tanggal_presensi, :jam_presensi, :status_presensi, :kalender_hijriyah, :created_by, :catatan, :dev)
+                    ');
+                    $insert->execute([
+                        'santri_id' => (int) $santri['id'],
+                        'kegiatan_id' => $kegiatanId,
+                        'jid' => $jadwalId > 0 ? $jadwalId : null,
+                        'pjid' => $pkppsJadwalId > 0 ? $pkppsJadwalId : null,
+                        'tanggal_presensi' => $tanggal,
+                        'jam_presensi' => $jam,
+                        'status_presensi' => 'HADIR',
+                        'kalender_hijriyah' => $hijri,
+                        'created_by' => $createdBy,
+                        'catatan' => $catatan,
+                        'dev' => $scanPerangkatId,
+                    ]);
+                } else {
+                    $insert = $pdo->prepare('
+                        INSERT INTO presensi (santri_id, kegiatan_id, jadwal_kegiatan_id, pkpps_jadwal_id, tanggal_presensi, jam_presensi, status_presensi, kalender_hijriyah, created_by, catatan)
+                        VALUES (:santri_id, :kegiatan_id, :jid, :pjid, :tanggal_presensi, :jam_presensi, :status_presensi, :kalender_hijriyah, :created_by, :catatan)
+                    ');
+                    $insert->execute([
+                        'santri_id' => (int) $santri['id'],
+                        'kegiatan_id' => $kegiatanId,
+                        'jid' => $jadwalId > 0 ? $jadwalId : null,
+                        'pjid' => $pkppsJadwalId > 0 ? $pkppsJadwalId : null,
+                        'tanggal_presensi' => $tanggal,
+                        'jam_presensi' => $jam,
+                        'status_presensi' => 'HADIR',
+                        'kalender_hijriyah' => $hijri,
+                        'created_by' => $createdBy,
+                        'catatan' => $catatan,
+                    ]);
+                }
                 $presensiRowId = (int) $pdo->lastInsertId();
+                if ($scanPerangkatId > 0) {
+                    presensi_scan_perangkat_tandai_pakai($pdo, $scanPerangkatId);
+                }
                 if ($clientUuidPresensi !== '') {
                     offline_sync_log_write(
                         $pdo,

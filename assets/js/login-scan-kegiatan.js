@@ -104,6 +104,9 @@
         if (window.crypto && crypto.randomUUID) {
             body.client_uuid = crypto.randomUUID();
         }
+        if (window.PresensiScanDevice) {
+            body = PresensiScanDevice.attachToBody(body);
+        }
         return fetch(smartUrl, {
             method: 'POST',
             credentials: 'same-origin',

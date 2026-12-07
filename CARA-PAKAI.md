@@ -318,6 +318,47 @@ Penambahan slot jadwal yang memperparah duplikat ditolak otomatis.
 
 **Filter jadwal (pengurus):** di **Jadwal Kegiatan** → **Filter**, slot bisa disaring menurut kategori, kegiatan, **pembimbing**, tingkatan, dan hari; pilihan pembimbing tidak muncul di portal pembimbing (jadwal sudah terkunci milik sendiri).
 
+### Multi Scan dan saklar jendela
+
+Multi Scan adalah jalur **scan seperti biasa** untuk absensi santri. Saklar **Wajib buka jendela sebelum scan** (`presensi_jendela_wajib`) mengatur apakah scan itu butuh jendela terbuka.
+
+Alur bersama (Multi Scan dan `presensi/scan.php`):
+
+1. Multi Scan: `login.php?scan=1` → `api/scan/smart.php` → `presensi_scan_portal_json` → `presensi_scan_post.inc.php`
+2. Di file post yang sama: jika saklar hidup, cek `sesi_presensi_scan_diizinkan` / `sesi_presensi_cari_scan`
+3. Buka/tutup jendela dan pengganti: menu **Jendela presensi** (`presensi/jendela.php`) — bukan di Multi Scan
+4. Cron tutup: `C:\xampp\php\php.exe cron\presensi_tutup_jendela.php`
+
+Checklist UAT:
+
+1. **Saklar mati (perilaku lama).** Pastikan kotak "jendela presensi wajib" tidak dicentang. Scan lewat Multi Scan. Di rekap harian, kegiatan yang kosong setelah jam selesai harus tetap tampil ALPA.
+2. **Saklar hidup.** Centang saklarnya dan baca peringatannya. Tanggal mulai akan menjadi besok, jadi ALPA lama tidak ikut terhitung.
+3. **Buka jendela.** Login sebagai petugas, buka menu Jendela presensi, dan buka satu sesi (atau "Buka semua tingkatan") saat jadwal sedang berjalan. Scan satu santri lewat Multi Scan, lalu tutup jendela. Di rekap: yang discan HADIR, yang tidak scan ALPA, kegiatan yang tidak pernah dibuka tampil "tidak tercatat" (bukan ALPA).
+4. **Pengganti.** Login sebagai petugas lain dan buka jendela milik petugas jadwal. Tanpa alasan harus ditolak; dengan alasan harus tersimpan. Akun pembimbing atau kiai harus ditolak.
+5. **Scan ditolak.** Dengan saklar hidup dan jendela tidak dibuka, Multi Scan harus menolak.
+6. **Batas tutup dan cron.** Biarkan jendela melewati batas, lalu coba scan (harus ditolak). Jalankan `C:\xampp\php\php.exe cron\presensi_tutup_jendela.php` dua kali. Jumlah baris presensi tidak boleh bertambah pada pemanggilan kedua.
+
+Ringkas: **Multi Scan = kamera untuk langkah scan; saklar + jendela = aturan yang mengizinkan atau menolak hasil scan dan mengubah arti ALPA di rekap.**
+
+### Perangkat scan (whitelist HP)
+
+Absensi Multi Scan / `presensi/scan.php` bisa dibatasi ke HP yang didaftarkan admin. Saklar **Wajib perangkat terdaftar** (`presensi_scan_perangkat_wajib`) default **mati**.
+
+1. Admin → **Ketertiban → Jadwal & Scan → Perangkat scan** (`presensi/perangkat.php`).
+2. Buat undangan (label HP), buka tautan/QR di HP petugas → **Daftarkan HP ini** (tanpa password). Token panjang disimpan di `localStorage`.
+3. Setelah minimal satu HP terdaftar, hidupkan saklar. Scan tanpa token ditolak; HP wali otomatis ditolak.
+4. Cabut perangkat kapan saja dari daftar yang sama. Absensi yang berhasil menyimpan `scan_perangkat_id` (jejak HP mana).
+
+Checklist UAT:
+
+1. Saklar mati → Multi Scan tanpa token tetap OK.
+2. Buat undangan → redeem di HP → token tersimpan → Multi Scan OK.
+3. Saklar hidup → HP tanpa token ditolak (“belum terdaftar”).
+4. Cabut perangkat → scan dari HP itu ditolak.
+5. Offline: antrian `presensi_scan` membawa `device_token` dari localStorage.
+
+Migrasi: `migrations/004_presensi_scan_perangkat.sql` (aman dijalankan ulang). Tidak mencakup kedatangan, cashless, inventaris, musyawarah, setoran.
+
 ---
 
 ## Performa di hosting (pwa.nailulmuna.id)

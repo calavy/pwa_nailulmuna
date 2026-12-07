@@ -925,6 +925,18 @@
                 fields.scan_source = 'camera';
             }
         }
+        if (module === 'presensi_scan') {
+            if (window.PresensiScanDevice) {
+                fields = PresensiScanDevice.attachToFields(fields);
+            } else if (!fields.device_token) {
+                try {
+                    var tok = global.localStorage.getItem('pwa_scan_device_token');
+                    if (tok) {
+                        fields.device_token = String(tok).trim();
+                    }
+                } catch (eTok) { /* ignore */ }
+            }
+        }
         if (module === 'poin_input' && !fields.client_created_at) {
             fields.client_created_at = new Date().toISOString();
         }

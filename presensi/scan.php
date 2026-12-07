@@ -252,6 +252,7 @@ $canBersihkanPresensi = !$pbPortalScan && user_can_hapus_presensi_admin();
 <?php endif; ?>
 
 <?php require __DIR__ . '/../includes/partials/app_html5_qrcode_script.php'; ?>
+<script src="<?= htmlspecialchars(app_asset_href('/assets/js/presensi-scan-device.js')) ?>"></script>
 <script src="<?= htmlspecialchars(app_asset_href('/assets/js/presensi-scan-feedback.js')) ?>"></script>
 <script src="<?= htmlspecialchars(app_asset_href('/assets/js/presensi-scan-timer.js')) ?>"></script>
 <script src="<?= htmlspecialchars(app_asset_href('/assets/js/presensi-scan-camera.js')) ?>"></script>
@@ -268,6 +269,21 @@ $canBersihkanPresensi = !$pbPortalScan && user_can_hapus_presensi_admin();
         }
     }
 
+    function ensureDeviceTokenField() {
+        var t = window.PresensiScanDevice ? PresensiScanDevice.getToken() : '';
+        var el = document.getElementById('device_token');
+        if (!el && form) {
+            el = document.createElement('input');
+            el.type = 'hidden';
+            el.name = 'device_token';
+            el.id = 'device_token';
+            form.appendChild(el);
+        }
+        if (el) {
+            el.value = t || '';
+        }
+    }
+
     function submitScan(code) {
         if (submitting) {
             return;
@@ -275,6 +291,7 @@ $canBersihkanPresensi = !$pbPortalScan && user_can_hapus_presensi_admin();
         input.value = code;
         document.getElementById('scan_source').value = 'camera';
         stampScanClientTime();
+        ensureDeviceTokenField();
         if (window.PondokOfflineSync && PondokOfflineSync.handleFormSubmit(form, { label: 'Scan: ' + code })) {
             submitting = false;
             if (scanner && typeof scanner.resetScanState === 'function') {
@@ -284,6 +301,9 @@ $canBersihkanPresensi = !$pbPortalScan && user_can_hapus_presensi_admin();
         }
         submitting = true;
         var fd = new FormData(form);
+        if (window.PresensiScanDevice) {
+            PresensiScanDevice.attachToFormData(fd);
+        }
         if (window.crypto && crypto.randomUUID) {
             fd.append('client_uuid', crypto.randomUUID());
         }
