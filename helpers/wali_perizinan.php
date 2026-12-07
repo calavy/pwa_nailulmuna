@@ -195,6 +195,12 @@ function wali_perizinan_ajukan(
 
         $pdo->commit();
 
+        require_once __DIR__ . '/izin_alur.php';
+        $alur = izin_alur_pulang_setelah_ajukan($pdo, $izinId, $santriId, $syariKategori, $tanggalMulai, $tanggalSelesai);
+        if (!empty($alur['ditolak']) || ($alur['tahap'] ?? '') !== 'pengasuh') {
+            return ['ok' => true, 'message' => (string) ($alur['message'] ?? 'Permohonan tercatat.')];
+        }
+
         $nameCol = column_exists($pdo, 'santri', 'nama_santri') ? 'nama_santri' : 'nama';
         $tingkatanSelect = column_exists($pdo, 'santri', 'tingkatan') ? 'tingkatan' : "'' AS tingkatan";
         $stInfo = $pdo->prepare('SELECT ' . $nameCol . ' AS nama_santri, nis, ' . $tingkatanSelect . ' FROM santri WHERE id = :id LIMIT 1');
@@ -219,11 +225,7 @@ function wali_perizinan_ajukan(
             'wali'
         );
 
-        $msg = 'Permohonan izin #' . $izinId . ' terkirim. Menunggu persetujuan pengasuh — setelah disetujui, pengurus tinggal cetak surat.';
-        $alpaPortal = wali_perizinan_alpa_info_portal($pdo, $santriId, $tanggalMulai);
-        if (!empty($alpaPortal['blocked'])) {
-            $msg .= ' Catatan: santri terhalang syarat ALPA — pengasuh akan menilai permohonan ini.';
-        }
+        $msg = 'Permohonan izin #' . $izinId . ' terkirim. ' . (string) ($alur['message'] ?? 'Menunggu keputusan pengasuh.');
 
         return [
             'ok' => true,

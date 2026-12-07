@@ -51,6 +51,17 @@ $pdo->exec('
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $defaultPengasuh = (string) app_setting($pdo, 'nama_pengasuh', '');
     $graceMenit = (int) app_setting($pdo, 'grace_period_menit', '15');
+    $jenisMentah = strtoupper(trim((string) ($_POST['jenis_izin'] ?? '')));
+    if (in_array($jenisMentah, ['SYARI', 'PULANG'], true)) {
+        set_flash('error', 'Izin pulang hanya dapat diajukan wali lewat portal wali. Pengurus dan santri tidak dapat mengajukannya.');
+        header('Location: ' . app_href('/perizinan/permohonan.php'));
+        exit;
+    }
+    if ($jenisMentah === 'KELUAR') {
+        set_flash('error', 'Izin keluar asrama diajukan lewat menu Izin keluar, lengkap dengan penanggung jawab.');
+        header('Location: ' . app_href('/perizinan/keluar.php'));
+        exit;
+    }
     $jenisIzinPost = perizinan_jenis_izin_normalize((string) ($_POST['jenis_izin'] ?? 'KELUAR'));
     $santriIdPost = (int) ($_POST['santri_id'] ?? 0);
     $alasanPost = trim((string) ($_POST['alasan'] ?? ''));
@@ -312,8 +323,9 @@ require_once __DIR__ . '/../includes/header.php';
                     <div class="col-6">
                         <label class="form-label">Jenis izin</label>
                         <select class="form-select" name="jenis_izin" id="jenis-izin-permohonan" required>
-                            <?php $selectedJenis = 'KELUAR'; $includeSakit = true; require __DIR__ . '/partials/jenis_izin_select_options.php'; ?>
+                            <?php $selectedJenis = 'TUGAS'; $includeSakit = true; $jenisIzinKecuali = ['KELUAR', 'SYARI']; require __DIR__ . '/partials/jenis_izin_select_options.php'; ?>
                         </select>
+                        <div class="form-text">Izin pulang hanya lewat portal wali. Izin keluar asrama lewat menu Izin keluar.</div>
                     </div>
                     <div class="col-6">
                         <label class="form-label">Pemohon</label>

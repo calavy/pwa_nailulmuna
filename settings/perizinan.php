@@ -53,6 +53,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
         }
     }
     save_setting($pdo, 'izin_alpa_bypass_user_ids', implode(',', array_values($bypassIds)));
+    $syaratJumlah = trim((string) ($_POST['izin_syarat_alpa_jumlah'] ?? ''));
+    $syaratHari = trim((string) ($_POST['izin_syarat_alpa_hari'] ?? ''));
+    $mintaTolakOtomatis = isset($_POST['tolak_otomatis_alpa']);
+    $angkaSiap = $syaratJumlah !== '' && $syaratHari !== '' && (int) $syaratJumlah > 0 && (int) $syaratHari > 0;
+    $peringatanTolak = '';
+    if ($mintaTolakOtomatis && !$angkaSiap) {
+        $mintaTolakOtomatis = false;
+        $peringatanTolak = ' Penolakan otomatis tetap mati sampai jumlah ALPA dan rentang hari diisi.';
+    }
+    save_setting($pdo, 'tolak_otomatis_alpa', $mintaTolakOtomatis ? '1' : '0');
+    save_setting($pdo, 'izin_syarat_alpa_jumlah', $angkaSiap ? (string) max(1, (int) $syaratJumlah) : '');
+    save_setting($pdo, 'izin_syarat_alpa_hari', $angkaSiap ? (string) max(1, (int) $syaratHari) : '');
+    save_setting($pdo, 'izin_jadwal_belanja', trim((string) ($_POST['izin_jadwal_belanja'] ?? '')));
     perizinan_syari_kategori_save_from_post($pdo, $_POST);
     izin_tetap_hidmah_kategori_save_from_post($pdo, $_POST);
     $doaSakit = trim((string) ($_POST['wa_tpl_izin_sakit_doa'] ?? ''));
@@ -66,7 +79,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
     if (function_exists('app_settings_cache_reset')) {
         app_settings_cache_reset($pdo);
     }
-    set_flash('success', 'Pengaturan perizinan disimpan.');
+    set_flash('success', 'Pengaturan perizinan disimpan.' . $peringatanTolak);
     header('Location: ' . app_href('/settings/perizinan.php'));
     exit;
 }
@@ -99,6 +112,35 @@ require_once __DIR__ . '/../includes/header.php';
 
 <form method="post" class="row g-3">
     <input type="hidden" name="action" value="save_perizinan_settings">
+
+    <div class="col-12">
+        <div class="card shadow-sm border-0 border-start border-3 border-secondary">
+            <div class="card-body">
+                <h2 class="h6 mb-2">Saringan sebelum pengasuh</h2>
+                <p class="small text-muted">Penolakan otomatis tetap mati sampai angka syarat diisi. Selama mati, gagal alpa hanya penanda dan petugas tidak dapat meneruskannya.</p>
+                <div class="row g-2">
+                    <div class="col-md-3">
+                        <label class="form-label small">Batas ALPA</label>
+                        <input type="number" min="1" class="form-control form-control-sm" name="izin_syarat_alpa_jumlah" value="<?= htmlspecialchars((string) app_setting($pdo, 'izin_syarat_alpa_jumlah', '')) ?>" placeholder="kosong">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small">Dalam berapa hari</label>
+                        <input type="number" min="1" class="form-control form-control-sm" name="izin_syarat_alpa_hari" value="<?= htmlspecialchars((string) app_setting($pdo, 'izin_syarat_alpa_hari', '')) ?>" placeholder="kosong">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small">Jadwal belanja (hari)</label>
+                        <input type="text" class="form-control form-control-sm" name="izin_jadwal_belanja" value="<?= htmlspecialchars((string) app_setting($pdo, 'izin_jadwal_belanja', '')) ?>" placeholder="sabtu">
+                    </div>
+                    <div class="col-12">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="tolak_otomatis_alpa" value="1" id="tolak-otomatis-alpa" <?= app_setting($pdo, 'tolak_otomatis_alpa', '0') === '1' ? 'checked' : '' ?>>
+                            <label class="form-check-label" for="tolak-otomatis-alpa">Tolak otomatis jika tidak lolos, dan kabari wali beserta alasannya</label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <div class="col-12">
         <div class="card shadow-sm border-0 border-start border-3 border-warning">

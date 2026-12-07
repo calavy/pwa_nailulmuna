@@ -74,7 +74,7 @@ require __DIR__ . '/partials/greeting.php';
         <div class="d-flex justify-content-between align-items-start gap-2 mb-3">
             <div>
                 <h1 class="h5 mb-0 wali-brand fw-bold">Ajukan Izin</h1>
-                <p class="small text-muted mb-0">Permohonan ditinjau pengasuh. Setelah disetujui, pengurus pondok mencetak surat resmi.</p>
+                <p class="small text-muted mb-0">Petugas menyaring lebih dulu. Yang sampai ke pengasuh hanya jalur darurat atau yang sudah lolos saringan. Setelah disetujui, pengurus mencetak surat.</p>
             </div>
             <a class="btn btn-sm btn-outline-secondary flex-shrink-0" href="<?= htmlspecialchars(app_href('/wali/logout.php')) ?>">Keluar</a>
         </div>
