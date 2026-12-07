@@ -265,7 +265,10 @@ function perizinan_alpa_batas_angka_sekarang(PDO $pdo): array
 {
     $out = [];
     foreach (perizinan_alpa_batas_kunci_angka() as $kunci) {
-        $default = ($kunci === 'izin_alpa_keluar_hari' || $kunci === 'izin_alpa_pulang_hari') ? '4' : '3';
+        $default = match ($kunci) {
+            'izin_alpa_keluar_hari', 'izin_alpa_pulang_hari' => '4',
+            default => '3',
+        };
         $out[$kunci] = (string) app_setting($pdo, $kunci, $default);
     }
 
@@ -2971,6 +2974,8 @@ function perizinan_pengasuh_setujui(PDO $pdo, int $izinId, int $userId, bool $by
     if (!table_exists($pdo, 'perizinan') || !table_exists($pdo, 'santri')) {
         return ['ok' => false, 'message' => 'Modul perizinan belum siap.'];
     }
+    require_once __DIR__ . '/perizinan_syari_kategori.php';
+    perizinan_syari_kategori_ensure_schema($pdo);
     $nameCol = column_exists($pdo, 'santri', 'nama_santri') ? 'nama_santri' : 'nama';
     $st = $pdo->prepare("
         SELECT i.id, i.santri_id, i.jenis_izin, i.syari_kategori, i.tanggal_mulai, i.tanggal_selesai, i.jam_mulai, i.jam_selesai, i.durasi_jam,
@@ -2997,19 +3002,7 @@ function perizinan_pengasuh_setujui(PDO $pdo, int $izinId, int $userId, bool $by
         return ['ok' => false, 'message' => 'Hanya permohonan menunggu yang dapat disetujui pengasuh.'];
     }
 
-    $alpaErr = perizinan_validasi_setujui_alpa(
-        $pdo,
-        (int) ($izinInfo['santri_id'] ?? 0),
-        (string) ($izinInfo['jenis_izin'] ?? ''),
-        $bypassAlpa,
-        true,
-        isset($izinInfo['syari_kategori']) ? (string) $izinInfo['syari_kategori'] : null
-    );
-    if ($alpaErr !== null) {
-        return ['ok' => false, 'message' => $alpaErr];
-    }
-
-    $res = perizinan_setujui_izin_satu($pdo, $izinInfo, $userId, $bypassAlpa, $jadwal, true, null, true);
+    $res = perizinan_setujui_izin_satu($pdo, $izinInfo, $userId, false, $jadwal, true, null, true);
     if (!$res['ok']) {
         return ['ok' => false, 'message' => $res['message']];
     }
@@ -3163,6 +3156,10 @@ function perizinan_pengasuh_pending_list(PDO $pdo, int $limit = 80): array
     if (!table_exists($pdo, 'perizinan') || !table_exists($pdo, 'santri')) {
         return [];
     }
+    require_once __DIR__ . '/perizinan_syari_kategori.php';
+    perizinan_syari_kategori_ensure_schema($pdo);
+    require_once __DIR__ . '/izin_alur.php';
+    izin_alur_ensure($pdo);
     require_once __DIR__ . '/santri_operasional.php';
     $aktif = santri_sql_aktif_only('s');
     $nameCol = column_exists($pdo, 'santri', 'nama_santri') ? 'nama_santri' : 'nama';
@@ -3172,14 +3169,16 @@ function perizinan_pengasuh_pending_list(PDO $pdo, int $limit = 80): array
     $pemohonCol = column_exists($pdo, 'perizinan', 'pemberi_izin') ? 'i.pemberi_izin,' : "'' AS pemberi_izin,";
     $limit = max(1, min(200, $limit));
     $orderCol = column_exists($pdo, 'perizinan', 'created_at') ? 'i.created_at DESC' : 'i.id DESC';
+    $kolomAlur = izin_alur_sql_kolom_pengasuh();
+    $saringAlur = izin_alur_sql_saring_pengasuh();
     $st = $pdo->query("
         SELECT i.id, i.santri_id, i.jenis_izin, i.syari_kategori, i.tanggal_mulai, i.tanggal_selesai,
-               i.jam_mulai, i.jam_selesai, i.durasi_jam, i.alasan, {$tujuanCol} {$pemohonCol} i.created_at, i.rombongan_id,
+               i.jam_mulai, i.jam_selesai, i.durasi_jam, i.alasan, {$tujuanCol} {$pemohonCol} {$kolomAlur} i.created_at, i.rombongan_id,
                s.{$nameCol} AS nama_santri, s.nis, s.tingkatan
         FROM perizinan i
         INNER JOIN santri s ON s.id = i.santri_id AND {$aktif}
         WHERE i.approval_status = 'PENDING'
-          AND " . perizinan_sql_antrian_pengasuh($pdo, 'i') . "{$filterPengasuh}
+          AND " . perizinan_sql_antrian_pengasuh($pdo, 'i') . "{$filterPengasuh}{$saringAlur}
         ORDER BY {$orderCol}
         LIMIT {$limit}
     ");
@@ -3194,15 +3193,18 @@ function perizinan_pengasuh_pending_count(PDO $pdo): int
         return 0;
     }
     require_once __DIR__ . '/santri_operasional.php';
+    require_once __DIR__ . '/izin_alur.php';
+    izin_alur_ensure($pdo);
     $aktif = santri_sql_aktif_only('s');
     $hasPengasuhCol = column_exists($pdo, 'perizinan', 'pengasuh_approved_at');
     $filterPengasuh = $hasPengasuhCol ? ' AND i.pengasuh_approved_at IS NULL' : '';
+    $saringAlur = izin_alur_sql_saring_pengasuh();
     $cnt = $pdo->query("
         SELECT COUNT(*)
         FROM perizinan i
         INNER JOIN santri s ON s.id = i.santri_id AND {$aktif}
         WHERE i.approval_status = 'PENDING'
-          AND " . perizinan_sql_antrian_pengasuh($pdo, 'i') . "{$filterPengasuh}
+          AND " . perizinan_sql_antrian_pengasuh($pdo, 'i') . "{$filterPengasuh}{$saringAlur}
     ")->fetchColumn();
 
     return (int) $cnt;

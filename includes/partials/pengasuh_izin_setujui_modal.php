@@ -42,7 +42,7 @@ if (!function_exists('app_time_input_attrs')) {
                 </div>
                 <div id="pg-izin-setujui-jadwal-wrap" class="d-none">
                     <div class="alert alert-info py-2 mb-3 small">
-                        Sesuaikan <strong>tanggal</strong>, <strong>jam</strong>, dan <strong>durasi</strong> bila perlu sebelum setujui. Jadwal tersimpan untuk surat dan QR.
+                        <strong>Ubah jadwal.</strong> Sesuaikan tanggal dan jam bila keputusan hari tidak cukup. Nama petugas dan saran hari tetap tercatat di kartu izin.
                     </div>
                     <div class="row g-2 mb-3">
                         <div class="col-6">
@@ -68,14 +68,10 @@ if (!function_exists('app_time_input_attrs')) {
                     </div>
                 </div>
                 <div id="pg-izin-setujui-alpa" class="alert py-2 small mb-3 izin-alpa-panel-modal"></div>
-                <div id="pg-izin-setujui-bypass-wrap" class="form-check d-none">
-                    <input class="form-check-input" type="checkbox" id="pg-izin-setujui-bypass" value="1">
-                    <label class="form-check-label" for="pg-izin-setujui-bypass">Lewati syarat ALPA</label>
-                </div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Batal</button>
-                <button type="button" class="btn btn-success" id="pg-izin-setujui-submit">Setujui</button>
+                <button type="button" class="btn btn-success" id="pg-izin-setujui-submit">Simpan jadwal</button>
             </div>
         </div>
     </div>

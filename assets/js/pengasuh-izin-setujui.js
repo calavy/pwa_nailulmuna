@@ -278,17 +278,16 @@
                 ? 'Syarat ALPA — muat ulang halaman jika panel kosong.'
                 : 'Syarat ALPA tidak berlaku untuk permohonan ini.';
         }
-        var needBypass = subject && !allowed;
         if (wrap) {
-            wrap.classList.toggle('d-none', !needBypass);
+            wrap.classList.add('d-none');
         }
         if (cb) {
             cb.checked = false;
         }
         if (submitBtn) {
-            submitBtn.disabled = needBypass;
+            submitBtn.disabled = false;
         }
-        return { needBypass: needBypass };
+        return { needBypass: false };
     }
 
     function getModal(modalEl) {
@@ -306,17 +305,6 @@
     var pendingForm = null;
     var bypassCb = document.getElementById('pg-izin-setujui-bypass');
     var submitBtn = document.getElementById('pg-izin-setujui-submit');
-
-    if (bypassCb && submitBtn) {
-        bypassCb.addEventListener('change', function () {
-            if (!pendingForm) {
-                return;
-            }
-            var need = pendingForm.getAttribute('data-alpa-subject') === '1'
-                && pendingForm.getAttribute('data-alpa-allowed') !== '1';
-            submitBtn.disabled = need && !bypassCb.checked;
-        });
-    }
 
     document.querySelectorAll('.pg-izin-setujui-form').forEach(function (form) {
         form.addEventListener('submit', function (e) {
@@ -349,13 +337,7 @@
             if (!pendingForm || pendingForm.getAttribute('data-submitting') === '1') {
                 return;
             }
-            var need = pendingForm.getAttribute('data-alpa-subject') === '1'
-                && pendingForm.getAttribute('data-alpa-allowed') !== '1';
-            var bypass = !!(bypassCb && bypassCb.checked);
-            if (need && !bypass) {
-                submitBtn.disabled = true;
-                return;
-            }
+            var bypass = false;
             var withJadwal = isIzinJadwalAction(formActionValue(pendingForm));
             if (withJadwal && !jadwalModalValid()) {
                 return;
@@ -370,7 +352,7 @@
                 showFlash(ok, data.message || '');
                 if (!ok) {
                     form.removeAttribute('data-submitting');
-                    submitBtn.disabled = need && !bypass;
+                    submitBtn.disabled = false;
                     submitBtn.textContent = oldLabel;
                     return;
                 }
@@ -398,11 +380,50 @@
         pendingForm = null;
         if (submitBtn) {
             submitBtn.disabled = false;
-            submitBtn.textContent = 'Setujui';
+            submitBtn.textContent = 'Simpan jadwal';
         }
         if (bypassCb) {
             bypassCb.checked = false;
         }
+    });
+
+    document.querySelectorAll('.pg-izin-hari-form').forEach(function (form) {
+        form.addEventListener('submit', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (e.stopImmediatePropagation) {
+                e.stopImmediatePropagation();
+            }
+            if (form.getAttribute('data-submitting') === '1') {
+                return;
+            }
+            form.setAttribute('data-submitting', '1');
+            var btn = form.querySelector('button[type="submit"]');
+            var oldLabel = btn ? btn.textContent : '';
+            if (btn) {
+                btn.disabled = true;
+            }
+            postForm(form, false, false).then(function (data) {
+                var ok = !!data.ok;
+                showFlash(ok, data.message || '');
+                if (!ok) {
+                    form.removeAttribute('data-submitting');
+                    if (btn) {
+                        btn.disabled = false;
+                        btn.textContent = oldLabel;
+                    }
+                    return;
+                }
+                afterSuccess(form);
+            }).catch(function () {
+                showFlash(false, 'Tidak dapat memproses. Coba lagi.');
+                form.removeAttribute('data-submitting');
+                if (btn) {
+                    btn.disabled = false;
+                    btn.textContent = oldLabel;
+                }
+            });
+        }, true);
     });
 
     document.querySelectorAll('.pg-izin-tolak-form').forEach(function (form) {

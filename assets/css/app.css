@@ -3127,6 +3127,11 @@ body.app-page-leaving .app-main {
     background: rgba(253, 230, 138, 0.35);
 }
 
+.pg-izin-card--keputusan {
+    flex-direction: column;
+    align-items: stretch;
+}
+
 .pg-rombongan-tk {
     margin-top: 0.35rem;
 }
@@ -3165,6 +3170,11 @@ body.app-page-leaving .app-main {
     align-items: center;
     gap: 0.35rem;
     flex: 0 0 auto;
+}
+
+.pg-izin-card__actions--hari {
+    flex-wrap: wrap;
+    flex: 1 1 100%;
 }
 
 .pg-izin-card__actions form {

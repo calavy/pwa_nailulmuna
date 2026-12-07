@@ -6,6 +6,7 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../helpers/app.php';
 require_once __DIR__ . '/../helpers/perizinan_approval.php';
+require_once __DIR__ . '/../helpers/izin_alur.php';
 require_once __DIR__ . '/../helpers/pembimbing_perubahan_jadwal.php';
 
 require_roles(['admin', 'pengurus', 'kiai']);
@@ -29,8 +30,18 @@ $res = ['ok' => false, 'message' => 'Aksi tidak dikenal.'];
 if ($action === 'setujui_pengasuh') {
     $izinId = (int) ($_POST['izin_id'] ?? 0);
     $fallback = perizinan_fetch_izin_dengan_santri($pdo, $izinId) ?? [];
-    $jadwal = perizinan_jadwal_from_post($_POST, $fallback);
-    $res = perizinan_pengasuh_setujui($pdo, $izinId, $userId, $bypassAlpa, $jadwal);
+    $hariPotong = (int) ($_POST['hari'] ?? 0);
+    $ubahJadwal = (string) ($_POST['ubah_jadwal'] ?? '') === '1';
+    if (!$ubahJadwal && $hariPotong >= 1 && $hariPotong <= 3) {
+        $jadwal = izin_alur_jadwal_potong_hari($fallback, $hariPotong);
+    } else {
+        $jadwal = perizinan_jadwal_from_post($_POST, $fallback);
+        $hariPotong = izin_alur_hitung_hari((string) $jadwal['tanggal_mulai'], (string) $jadwal['tanggal_selesai']);
+    }
+    $res = perizinan_pengasuh_setujui($pdo, $izinId, $userId, false, $jadwal);
+    if (!empty($res['ok'])) {
+        izin_alur_catat_hari_disetujui($pdo, $izinId, $hariPotong);
+    }
 } elseif ($action === 'tolak_pengasuh') {
     $res = perizinan_tolak_izin_satu($pdo, (int) ($_POST['izin_id'] ?? 0), $userId, 'pengasuh');
 } elseif ($action === 'setujui_rombongan_pengasuh') {
