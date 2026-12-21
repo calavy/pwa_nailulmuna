@@ -3,6 +3,7 @@
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../helpers/app.php';
+require_once __DIR__ . '/../helpers/izin_bidang.php';
 require_once __DIR__ . '/../helpers/push_events.php';
 require_once __DIR__ . '/../helpers/santri_operasional.php';
 require_once __DIR__ . '/../helpers/santri_list_sort.php';
@@ -99,6 +100,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
+    $keluargaNama = trim((string) ($_POST['keluarga_inti_nama'] ?? ''));
+    $keluargaHubungan = izin_bidang_hubungan_normalize((string) ($_POST['keluarga_inti_hubungan'] ?? ''));
+    if ($keluargaNama === '' || $keluargaHubungan === '') {
+        set_flash('error', 'Nama dan hubungan keluarga inti wajib diisi saat kejadian izin.');
+        header('Location: ' . app_href('/perizinan/permohonan.php'));
+        exit;
+    }
+
     if ($jenisIzinPost === 'SAKIT') {
         $gejalaCheck = trim((string) ($_POST['gejala'] ?? ''));
         $suhuRaw = $_POST['suhu_tubuh'] ?? '';
@@ -190,6 +199,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
+    $keluargaSimpan = izin_bidang_simpan_keluarga_inti($pdo, $izinId, $santriIdPost, $keluargaNama, $keluargaHubungan);
+
     $userId = (int) ($_SESSION['user']['id'] ?? 1);
     $sInfoStmt = $pdo->prepare('SELECT nama_santri, nis, tingkatan FROM santri WHERE id = :id LIMIT 1');
     $sInfoStmt->execute(['id' => $data['santri_id']]);
@@ -207,10 +218,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $fin = perizinan_finalisasi_setelah_input($pdo, $izinId, $userId);
     if ($fin !== null) {
-        set_flash($fin['ok'] ? 'success' : 'error', $fin['ok']
+        $finMsg = $fin['ok']
             ? ($fin['message'] ?? 'Izin aktif. Notifikasi terkirim.')
-            : ($fin['message'] ?? 'Gagal mengaktifkan izin.'));
-        header('Location: ' . app_rewrite_internal_url($fin['ok'] ? '/perizinan/surat.php?id=' . $izinId : '/perizinan/permohonan.php'));
+            : ($fin['message'] ?? 'Gagal mengaktifkan izin.');
+        if ($fin['ok'] && !empty($keluargaSimpan['ulang'])) {
+            $finMsg .= ' Peringatan: hubungan keluarga inti yang sama sudah muncul dalam 1 bulan.';
+        }
+        set_flash($fin['ok'] ? 'success' : 'error', $finMsg);
+        // Belum aktif (antrian bidang): kembali ke permohonan; aktif: ke surat.
+        $keSurat = $fin['ok'] && empty($fin['pending_bidang']);
+        header('Location: ' . app_rewrite_internal_url($keSurat ? '/perizinan/surat.php?id=' . $izinId : '/perizinan/permohonan.php'));
         exit;
     }
 
@@ -236,7 +253,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (perizinan_memerlukan_persetujuan_pengasuh((string) $data['jenis_izin'])) {
         $flashOk = 'Permohonan izin syar\'i terkirim. Menunggu persetujuan pengasuh — setelah disetujui, pengurus tinggal cetak surat.';
     } else {
-        $flashOk = 'Permohonan izin tersimpan.';
+        $flashOk = 'Permohonan izin tersimpan dan menunggu persetujuan bidang.';
+    }
+    if (!empty($keluargaSimpan['ulang'])) {
+        $flashOk .= ' Peringatan: hubungan keluarga inti yang sama sudah muncul dalam 1 bulan.';
     }
     set_flash('success', $flashOk);
     header('Location: ' . app_href('/perizinan/permohonan.php'));
@@ -306,7 +326,7 @@ require_once __DIR__ . '/../includes/header.php';
         <div class="card shadow-sm">
             <div class="card-body">
                 <h2 class="h5 mb-2">Form permohonan izin</h2>
-                <p class="small text-muted mb-3">Isi data santri dan keperluannya. Permohonan akan masuk antrian persetujuan pengurus.</p>
+                <p class="small text-muted mb-3">Isi data santri dan keperluannya. Setelah saringan/petugas, antre ke Koordinator Kesehatan atau Ketertiban (bukan sub asrama).</p>
                 <form method="post" class="row g-2" id="form-permohonan">
                     <div class="col-12 d-none" id="wrap-pending-blokir">
                         <div class="alert alert-warning small py-2 mb-0" id="pending-blokir-teks"></div>
@@ -331,6 +351,11 @@ require_once __DIR__ . '/../includes/header.php';
                         <label class="form-label">Pemohon</label>
                         <input type="text" class="form-control" name="pemberi_izin" placeholder="Nama wali / petugas" required value="<?= htmlspecialchars((string) ($_SESSION['user']['nama'] ?? '')) ?>">
                     </div>
+                    <?php
+                    $keluargaIntiRequired = true;
+                    $keluargaIntiSantriSelectId = 'santri-permohonan-select';
+                    require __DIR__ . '/partials/keluarga_inti_fields.php';
+                    ?>
                     <div class="col-6">
                         <label class="form-label">Mulai</label>
                         <input type="date" name="tanggal_mulai" class="form-control" value="<?= date('Y-m-d') ?>" required>

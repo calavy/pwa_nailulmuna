@@ -11,6 +11,8 @@ function izin_alur_ensure(PDO $pdo): void
     require_once __DIR__ . '/perizinan_syari_kategori.php';
     perizinan_syari_kategori_ensure_schema($pdo);
     izin_mode_pantau_ensure($pdo);
+    require_once __DIR__ . '/izin_bidang.php';
+    izin_bidang_ensure($pdo);
 }
 
 /** @return array{id:int,nama:string,role:string} */
@@ -175,11 +177,11 @@ function izin_alur_pulang_setelah_ajukan(
     ]);
 
     if ($tahap === 'pengasuh') {
-        $pesan = 'Permohonan keluarga meninggal langsung menunggu keputusan pengasuh.';
+        $pesan = 'Jalur darurat: permohonan langsung menunggu keputusan Pengasuh.';
     } elseif ($khusus === 1) {
-        $pesan = 'Permohonan lebih dari satu hari menjadi izin khusus. Sie kesehatan memeriksa dan memberi rekomendasi hari, lalu pengasuh memutuskan.';
+        $pesan = 'Permohonan lebih dari satu hari menjadi izin khusus. Setelah saringan petugas, Koordinator Kesehatan (fallback A\'wan Kesehatan 6 jam) yang menangani.';
     } else {
-        $pesan = 'Permohonan menunggu saringan petugas. Petugas tidak dapat melewati syarat alpa.';
+        $pesan = 'Permohonan menunggu saringan petugas, lalu Koordinator Ketertiban (fallback A\'wan Ketertiban 6 jam). Petugas tidak dapat melewati syarat alpa.';
     }
 
     return ['tahap' => $tahap, 'ditolak' => false, 'message' => $pesan];
@@ -496,7 +498,7 @@ function izin_alur_petugas_teruskan(PDO $pdo, int $izinId, int $saranHari, strin
     }
     $khusus = (int) ($row['izin_khusus'] ?? 0) === 1;
     if ($khusus && ($saranHari < 1 || $saranHari > 30)) {
-        return ['ok' => false, 'message' => 'Izin khusus wajib berisi rekomendasi hari dari sie kesehatan (1–30).'];
+        return ['ok' => false, 'message' => 'Izin khusus wajib berisi rekomendasi hari dari Koordinator/A\'wan Kesehatan (1–30).'];
     }
     if ($saranHari < 1) {
         $saranHari = max(1, (int) izin_alur_hitung_hari((string) $row['tanggal_mulai'], (string) $row['tanggal_selesai']));
@@ -504,8 +506,7 @@ function izin_alur_petugas_teruskan(PDO $pdo, int $izinId, int $saranHari, strin
     $catatan = mb_substr(trim($catatan), 0, 500);
     $pdo->prepare('
         UPDATE perizinan
-           SET tahap_izin = "pengasuh",
-               petugas_user_id = :uid,
+           SET petugas_user_id = :uid,
                petugas_nama = :nama,
                petugas_saran_hari = :hari,
                petugas_catatan = :catatan
@@ -546,6 +547,12 @@ function izin_alur_petugas_teruskan(PDO $pdo, int $izinId, int $saranHari, strin
         }
     }
 
+    require_once __DIR__ . '/izin_bidang.php';
+    $jenis = (string) ($row['jenis_izin'] ?? perizinan_jenis_syari_kode());
+    $kategori = (string) ($row['syari_kategori'] ?? '');
+    $darurat = izin_alur_keluarga_meninggal($pdo, $kategori);
+    $antrian = izin_bidang_antrikan($pdo, $izinId, $jenis, $darurat, (string) ($row['keluar_jenis'] ?? ''));
+
     require_once __DIR__ . '/santri_operasional.php';
     require_once __DIR__ . '/push_events.php';
     $nameCol = column_exists($pdo, 'santri', 'nama_santri') ? 'nama_santri' : 'nama';
@@ -557,7 +564,7 @@ function izin_alur_petugas_teruskan(PDO $pdo, int $izinId, int $saranHari, strin
             $pdo,
             (string) ($santri['nama_santri'] ?? '-'),
             (string) ($santri['nis'] ?? ''),
-            (string) ($row['jenis_izin'] ?? perizinan_jenis_syari_kode()),
+            $jenis,
             (string) ($row['tanggal_mulai'] ?? ''),
             (string) ($row['tanggal_selesai'] ?? ''),
             [
@@ -568,10 +575,10 @@ function izin_alur_petugas_teruskan(PDO $pdo, int $izinId, int $saranHari, strin
             'wali'
         );
     } catch (Throwable $e) {
-        error_log('[izin_alur] kabar pengasuh: ' . $e->getMessage());
+        error_log('[izin_alur] kabar bidang: ' . $e->getMessage());
     }
 
-    return ['ok' => true, 'message' => 'Permohonan diteruskan ke pengasuh beserta saran petugas.'];
+    return ['ok' => true, 'message' => 'Saringan petugas selesai. ' . $antrian['message']];
 }
 
 /**
@@ -604,17 +611,14 @@ function izin_alur_petugas_loloskan_keluar(PDO $pdo, array $row, string $catatan
 
     $catatan = mb_substr(trim($catatan), 0, 500);
     $jumlah = 0;
+    require_once __DIR__ . '/izin_bidang.php';
     foreach ($ids as $izinId) {
         if ($izinId <= 0) {
             continue;
         }
-        $info = perizinan_fetch_izin_dengan_santri($pdo, $izinId);
-        if ($info === null) {
-            continue;
-        }
         $pdo->prepare('
             UPDATE perizinan
-               SET petugas_user_id = :uid, petugas_nama = :nama, petugas_catatan = :catatan, tahap_izin = "selesai"
+               SET petugas_user_id = :uid, petugas_nama = :nama, petugas_catatan = :catatan
              WHERE id = :id
         ')->execute([
             'uid' => $user['id'],
@@ -622,30 +626,18 @@ function izin_alur_petugas_loloskan_keluar(PDO $pdo, array $row, string $catatan
             'catatan' => $catatan !== '' ? $catatan : null,
             'id' => $izinId,
         ]);
-        $res = perizinan_setujui_izin_satu($pdo, $info, $user['id'], false, [], false, null, true);
-        if (empty($res['ok'])) {
-            return ['ok' => false, 'message' => (string) ($res['message'] ?? 'Gagal meloloskan izin keluar.')];
-        }
+        $info = perizinan_fetch_izin_dengan_santri($pdo, $izinId);
+        $jenis = (string) ($info['jenis_izin'] ?? 'KELUAR');
+        $keluarJenis = (string) ($info['keluar_jenis'] ?? $row['keluar_jenis'] ?? '');
+        izin_bidang_antrikan($pdo, $izinId, $jenis, false, $keluarJenis);
         $jumlah++;
     }
-    if ($jumlah > 0) {
-        try {
-            require_once __DIR__ . '/push_events.php';
-            $nama = (string) ($row['tujuan'] ?? 'izin keluar');
-            push_notify_all_kiai(
-                $pdo,
-                'izin_pengajuan',
-                'Ringkasan izin keluar',
-                $jumlah . ' izin keluar lolos saringan petugas. Tujuan: ' . mb_substr($nama, 0, 80) . '. Tidak perlu disetujui satu per satu.',
-                ['jenis' => 'KELUAR'],
-                '/pengasuh/perizinan.php'
-            );
-        } catch (Throwable $e) {
-            error_log('[izin_alur] ringkasan pengasuh: ' . $e->getMessage());
-        }
-    }
 
-    return ['ok' => true, 'message' => $jumlah . ' izin keluar diloloskan. Pengasuh hanya menerima ringkasan.'];
+    return [
+        'ok' => true,
+        'message' => $jumlah . ' izin keluar lolos saringan petugas dan menunggu Koordinator Ketertiban'
+            . ' (fallback A\'wan Ketertiban 6 jam; Kabid Asrama 12 jam).',
+    ];
 }
 
 /**

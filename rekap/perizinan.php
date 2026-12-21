@@ -288,10 +288,14 @@ if ($show && $chartLabelsYm !== [] && table_exists($pdo, 'presensi')) {
     if ($rangeStart <= $rangeEnd) {
         presensi_finalize_date_range($pdo, $rangeStart, $rangeEnd, (int) ($_SESSION['user']['id'] ?? 1) ?: 1);
     }
+    if (!function_exists('presensi_sql_kondisi_alpa_sah')) {
+        require_once __DIR__ . '/../helpers/sesi_presensi.php';
+    }
+    $alpaSahPres = presensi_sql_kondisi_alpa_sah($pdo, 'p');
     $sqlPres = '
         SELECT DATE_FORMAT(p.tanggal_presensi, "%Y-%m") AS ym, p.santri_id,
             SUM(CASE WHEN p.status_presensi = "HADIR" THEN 1 ELSE 0 END) AS hadir,
-            SUM(CASE WHEN p.status_presensi = "ALPA" THEN 1 ELSE 0 END) AS alpa,
+            SUM(CASE WHEN (' . $alpaSahPres . ') THEN 1 ELSE 0 END) AS alpa,
             COUNT(*) AS total
         FROM presensi p
         INNER JOIN santri s ON s.id = p.santri_id

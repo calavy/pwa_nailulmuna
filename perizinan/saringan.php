@@ -36,7 +36,12 @@ require_once __DIR__ . '/../includes/header.php';
 <div class="page-intro mb-3">
     <p class="page-intro-kicker mb-1"><a href="<?= htmlspecialchars(app_href('/perizinan/hub.php')) ?>">Perizinan</a></p>
     <h1 class="h4 mb-1">Saringan petugas</h1>
-    <p class="text-muted mb-0">Petugas kesehatan atau ketertiban menyaring syarat alpa dan tidak dapat melewatinya. Yang tidak lolos hanya bisa ditolak, kecuali izin khusus yang sudah diperiksa sie kesehatan.</p>
+    <p class="text-muted mb-0">
+        Petugas menyaring syarat alpa (tidak dapat melewatinya). Setelah lolos, antre ke
+        Koordinator Kesehatan (izin sakit) atau Koordinator Ketertiban (selain sakit) —
+        tanpa pemilihan sub asrama.
+        <a href="<?= htmlspecialchars(app_href('/perizinan/antrian_bidang.php')) ?>">Buka antrian bidang</a>.
+    </p>
 </div>
 
 <?php if ($baris === []): ?>
@@ -89,7 +94,7 @@ require_once __DIR__ . '/../includes/header.php';
                                 <input type="text" class="form-control form-control-sm" name="catatan" maxlength="500" placeholder="<?= $khusus ? 'Hasil pemeriksaan sie kesehatan' : 'Catatan saringan' ?>">
                             </div>
                             <div class="col-md-4 d-flex gap-2">
-                                <button type="submit" class="btn btn-success btn-sm" name="aksi" value="teruskan"><?= $jalur === 'keluar' ? 'Loloskan' : 'Teruskan ke pengasuh' ?></button>
+                                <button type="submit" class="btn btn-success btn-sm" name="aksi" value="teruskan"><?= $jalur === 'keluar' ? 'Loloskan ke Ketertiban' : 'Teruskan ke bidang' ?></button>
                                 <button type="submit" class="btn btn-outline-danger btn-sm" name="aksi" value="tolak">Tolak</button>
                             </div>
                         <?php else: ?>

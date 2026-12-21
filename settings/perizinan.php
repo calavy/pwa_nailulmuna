@@ -34,7 +34,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
     if ($bolehUbahAmbangAlpa) {
         $sebelumAmbang = perizinan_alpa_batas_angka_sekarang($pdo);
         $sesudahAmbang = [
-            'izin_alpa_keluar_max' => (string) max(0, (int) ($_POST['izin_alpa_keluar_max'] ?? 3)),
+            'izin_alpa_keluar_max' => (string) max(0, (int) ($_POST['izin_alpa_keluar_max'] ?? 12)),
             'izin_alpa_keluar_hari' => (string) max(1, (int) ($_POST['izin_alpa_keluar_hari'] ?? 4)),
             'izin_alpa_pulang_max' => (string) max(0, (int) ($_POST['izin_alpa_pulang_max'] ?? 3)),
             'izin_alpa_pulang_hari' => (string) max(1, (int) ($_POST['izin_alpa_pulang_hari'] ?? 4)),

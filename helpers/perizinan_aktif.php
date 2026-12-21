@@ -311,9 +311,47 @@ function perizinan_perpanjang_izin(
         return ['ok' => false, 'message' => 'Perpanjangan melebihi batas ' . $maxHari . ' hari (pengaturan pondok).'];
     }
 
+    require_once __DIR__ . '/izin_bidang.php';
+    izin_bidang_ensure($pdo);
+
     $alasanPerpanjangan = trim($alasanPerpanjangan);
+    $keSekarang = column_exists($pdo, 'perizinan', 'perpanjangan_ke')
+        ? (int) ($pdo->query('SELECT perpanjangan_ke FROM perizinan WHERE id = ' . (int) $izinId)->fetchColumn() ?: 0)
+        : 0;
+
+    // Perpanjangan kedua dan seterusnya: wajib keputusan Pengasuh.
+    if ($keSekarang >= 1 && column_exists($pdo, 'perizinan', 'perpanjangan_pending_tgl')) {
+        if ($alasanPerpanjangan === '') {
+            return ['ok' => false, 'message' => 'Alasan perpanjangan wajib diisi untuk perpanjangan kedua (keputusan Pengasuh).'];
+        }
+        $pdo->prepare('
+            UPDATE perizinan
+               SET perpanjangan_pending_tgl = :tgl,
+                   perpanjangan_pending_alasan = :alasan,
+                   tahap_izin = "pengasuh",
+                   izin_tahap_masuk_at = NOW()
+             WHERE id = :id
+        ')->execute([
+            'tgl' => $tglBaru,
+            'alasan' => mb_substr($alasanPerpanjangan, 0, 500),
+            'id' => $izinId,
+        ]);
+        $tglFormatted = function_exists('app_format_tanggal_id')
+            ? app_format_tanggal_id($tglBaru)
+            : $tglBaru;
+
+        return [
+            'ok' => true,
+            'message' => 'Perpanjangan kedua diajukan sampai ' . $tglFormatted . ' dan menunggu keputusan Pengasuh.',
+            'menunggu_pengasuh' => true,
+        ];
+    }
+
     $params = ['tgl' => $tglBaru, 'id' => $izinId];
     $sql = 'UPDATE perizinan SET tanggal_selesai = :tgl';
+    if (column_exists($pdo, 'perizinan', 'perpanjangan_ke')) {
+        $sql .= ', perpanjangan_ke = COALESCE(perpanjangan_ke, 0) + 1';
+    }
     if ($alasanPerpanjangan !== '') {
         $labelSumber = $sumberCatatan === 'wali' ? 'portal wali' : 'pengurus';
         $catatan = "\n[Perpanjangan " . date('d/m/Y H:i') . ' via ' . $labelSumber . ']: ' . $alasanPerpanjangan;

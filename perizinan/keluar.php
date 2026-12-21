@@ -6,6 +6,7 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../helpers/app.php';
 require_once __DIR__ . '/../helpers/izin_alur.php';
+require_once __DIR__ . '/../helpers/izin_bidang.php';
 require_once __DIR__ . '/../helpers/santri_operasional.php';
 require_once __DIR__ . '/../helpers/santri_list_sort.php';
 
@@ -13,8 +14,35 @@ require_roles(['admin', 'pengurus', 'petugas_absensi']);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $ids = array_map('intval', (array) ($_POST['santri_id'] ?? []));
+    $keluargaNama = trim((string) ($_POST['keluarga_inti_nama'] ?? ''));
+    $keluargaHubungan = izin_bidang_hubungan_normalize((string) ($_POST['keluarga_inti_hubungan'] ?? ''));
+    if ($keluargaNama === '' || $keluargaHubungan === '') {
+        set_flash('error', 'Nama dan hubungan keluarga inti wajib diisi saat kejadian izin.');
+        header('Location: ' . app_href('/perizinan/keluar.php'));
+        exit;
+    }
     $hasil = izin_alur_ajukan_keluar($pdo, $ids, $_POST, (int) ($_SESSION['user']['id'] ?? 0));
-    set_flash($hasil['ok'] ? 'success' : 'error', (string) $hasil['message']);
+    $ulangAda = false;
+    if (!empty($hasil['ok']) && !empty($hasil['izin_ids']) && is_array($hasil['izin_ids'])) {
+        foreach ($hasil['izin_ids'] as $izinId) {
+            $izinId = (int) $izinId;
+            if ($izinId <= 0) {
+                continue;
+            }
+            $stSid = $pdo->prepare('SELECT santri_id FROM perizinan WHERE id = :id LIMIT 1');
+            $stSid->execute(['id' => $izinId]);
+            $sid = (int) ($stSid->fetchColumn() ?: 0);
+            $simpan = izin_bidang_simpan_keluarga_inti($pdo, $izinId, $sid, $keluargaNama, $keluargaHubungan);
+            if (!empty($simpan['ulang'])) {
+                $ulangAda = true;
+            }
+        }
+    }
+    $msg = (string) $hasil['message'];
+    if (!empty($hasil['ok']) && $ulangAda) {
+        $msg .= ' Peringatan: hubungan keluarga inti yang sama sudah muncul dalam 1 bulan untuk salah satu santri.';
+    }
+    set_flash($hasil['ok'] ? 'success' : 'error', $msg);
     header('Location: ' . app_href($hasil['ok'] ? '/perizinan/saringan.php' : '/perizinan/keluar.php'));
     exit;
 }
@@ -32,7 +60,7 @@ require_once __DIR__ . '/../includes/header.php';
 <div class="page-intro mb-3">
     <p class="page-intro-kicker mb-1"><a href="<?= htmlspecialchars(app_href('/perizinan/hub.php')) ?>">Perizinan</a></p>
     <h1 class="h4 mb-1">Izin keluar asrama</h1>
-    <p class="text-muted mb-0">Diajukan pengurus, wajib ada penanggung jawab. Petugas menyaring syarat alpa. Pengasuh hanya menerima ringkasan.</p>
+    <p class="text-muted mb-0">Diajukan pengurus, wajib penanggung jawab dan data keluarga inti. Setelah saringan petugas → Koordinator Ketertiban (izin tugas juga butuh Kabid).</p>
 </div>
 
 <div class="card shadow-sm mb-3">
@@ -54,7 +82,7 @@ require_once __DIR__ . '/../includes/header.php';
     <div class="card-body row g-3">
         <div class="col-12">
             <label class="form-label">Santri</label>
-            <select class="form-select" name="santri_id[]" multiple required size="8">
+            <select class="form-select" name="santri_id[]" id="santri-keluar-select" multiple required size="8">
                 <?php foreach ($santriList as $s): ?>
                     <option value="<?= (int) $s['id'] ?>"><?= htmlspecialchars((string) $s['nama_santri']) ?> · <?= htmlspecialchars((string) ($s['tingkatan'] ?? '-')) ?></option>
                 <?php endforeach; ?>
@@ -101,6 +129,11 @@ require_once __DIR__ . '/../includes/header.php';
             <label class="form-label">Alasan khusus (di luar jadwal belanja)</label>
             <textarea class="form-control" name="alasan_khusus" rows="2" maxlength="500" placeholder="Wajib diisi petugas jika keperluan pribadi di luar jadwal"></textarea>
         </div>
+        <?php
+        $keluargaIntiRequired = true;
+        $keluargaIntiSantriSelectId = 'santri-keluar-select';
+        require __DIR__ . '/partials/keluarga_inti_fields.php';
+        ?>
         <div class="col-12">
             <button type="submit" class="btn btn-primary">Ajukan ke saringan petugas</button>
         </div>

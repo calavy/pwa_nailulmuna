@@ -90,13 +90,26 @@ function perizinan_sql_filter_pengajuan_wali(string $alias = 'i'): string
     return " AND COALESCE({$alias}.pengajuan_sumber, 'admin') = 'wali' ";
 }
 
+/** Teks pengganti detail medis untuk penerima non-wali (pembimbing/pengurus/grup/push staf). */
+function perizinan_wa_alasan_rahasia_sakit(): string
+{
+    return 'Izin Sakit (detail medis bersifat rahasia)';
+}
+
 /**
- * Teks alasan untuk WA — tidak pernah kosong.
+ * Teks alasan untuk WA/push — tidak pernah kosong.
+ * Untuk jenis SAKIT, detail keluhan/gejala hanya ke wali ($untukWali = true);
+ * penerima lain mendapat teks rahasia.
  *
  * @param array<string, mixed> $izinRow
  */
-function perizinan_wa_alasan_tampil(array $izinRow, ?PDO $pdo = null): string
+function perizinan_wa_alasan_tampil(array $izinRow, ?PDO $pdo = null, bool $untukWali = false): string
 {
+    $jenis = strtoupper(trim((string) ($izinRow['jenis_izin'] ?? '')));
+    if ($jenis === 'SAKIT' && !$untukWali) {
+        return perizinan_wa_alasan_rahasia_sakit();
+    }
+
     $alasan = trim((string) ($izinRow['alasan'] ?? ''));
     if ($alasan !== '') {
         return $alasan;
@@ -236,13 +249,37 @@ function perizinan_syari_backfill_finalize_semua(PDO $pdo): void
  */
 function perizinan_alpa_settings(PDO $pdo): array
 {
+    perizinan_alpa_batas_ensure_defaults($pdo);
+
     return [
         'enabled' => trim((string) app_setting($pdo, 'izin_alpa_batas_enabled', '1')) === '1',
-        'keluar_max' => max(0, (int) app_setting($pdo, 'izin_alpa_keluar_max', '3')),
+        'keluar_max' => max(0, (int) app_setting($pdo, 'izin_alpa_keluar_max', '12')),
         'keluar_hari' => max(1, (int) app_setting($pdo, 'izin_alpa_keluar_hari', '4')),
         'pulang_max' => max(0, (int) app_setting($pdo, 'izin_alpa_pulang_max', '3')),
         'pulang_hari' => max(1, (int) app_setting($pdo, 'izin_alpa_pulang_hari', '4')),
     ];
+}
+
+/**
+ * Naikkan ambang keluar bawaan lama (3) → 12 sekali saja; tidak menimpa angka yang sudah diubah admin.
+ */
+function perizinan_alpa_batas_ensure_defaults(PDO $pdo): void
+{
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    $done = true;
+    if (!function_exists('save_setting')) {
+        return;
+    }
+    $keluar = trim((string) app_setting($pdo, 'izin_alpa_keluar_max', '12'));
+    if ($keluar === '3') {
+        save_setting($pdo, 'izin_alpa_keluar_max', '12');
+        if (function_exists('app_settings_cache_reset')) {
+            app_settings_cache_reset($pdo);
+        }
+    }
 }
 
 /** @return list<string> */
@@ -266,6 +303,7 @@ function perizinan_alpa_batas_angka_sekarang(PDO $pdo): array
     $out = [];
     foreach (perizinan_alpa_batas_kunci_angka() as $kunci) {
         $default = match ($kunci) {
+            'izin_alpa_keluar_max' => '12',
             'izin_alpa_keluar_hari', 'izin_alpa_pulang_hari' => '4',
             default => '3',
         };
@@ -334,14 +372,17 @@ function perizinan_alpa_hitung(PDO $pdo, int $santriId, int $hariWindow, ?string
         require_once __DIR__ . '/sesi_presensi.php';
     }
     $sejak = sesi_presensi_berlaku_sejak($pdo);
-    $pagar = $sejak !== null ? ' AND tanggal_presensi >= :sejak' : '';
+    $pagar = $sejak !== null ? ' AND p.tanggal_presensi >= :sejak' : '';
+    $alpaSah = function_exists('presensi_sql_kondisi_alpa_sah')
+        ? presensi_sql_kondisi_alpa_sah($pdo, 'p')
+        : 'p.status_presensi = "ALPA"';
     $st = $pdo->prepare('
         SELECT COUNT(*)
-        FROM presensi
-        WHERE santri_id = :sid
-          AND status_presensi = "ALPA"
-          AND tanggal_presensi >= DATE_SUB(:ref, INTERVAL :win DAY)
-          AND tanggal_presensi <= :ref
+        FROM presensi p
+        WHERE p.santri_id = :sid
+          AND ' . $alpaSah . '
+          AND p.tanggal_presensi >= DATE_SUB(:ref, INTERVAL :win DAY)
+          AND p.tanggal_presensi <= :ref
           ' . $pagar . '
     ');
     $params = [
@@ -376,15 +417,18 @@ function perizinan_alpa_hitung_batch(PDO $pdo, array $santriIds, int $hariWindow
     }
     $sejak = sesi_presensi_berlaku_sejak($pdo);
     $ph = implode(',', array_fill(0, count($santriIds), '?'));
+    $alpaSah = function_exists('presensi_sql_kondisi_alpa_sah')
+        ? presensi_sql_kondisi_alpa_sah($pdo, 'p')
+        : 'p.status_presensi = "ALPA"';
     $sql = '
-        SELECT santri_id, COUNT(*) AS cnt
-        FROM presensi
-        WHERE santri_id IN (' . $ph . ')
-          AND status_presensi = "ALPA"
-          AND tanggal_presensi >= DATE_SUB(?, INTERVAL ? DAY)
-          AND tanggal_presensi <= ?
-          ' . ($sejak !== null ? ' AND tanggal_presensi >= ?' : '') . '
-        GROUP BY santri_id
+        SELECT p.santri_id, COUNT(*) AS cnt
+        FROM presensi p
+        WHERE p.santri_id IN (' . $ph . ')
+          AND ' . $alpaSah . '
+          AND p.tanggal_presensi >= DATE_SUB(?, INTERVAL ? DAY)
+          AND p.tanggal_presensi <= ?
+          ' . ($sejak !== null ? ' AND p.tanggal_presensi >= ?' : '') . '
+        GROUP BY p.santri_id
     ';
     $params = array_merge($santriIds, [$ref, $win, $ref]);
     if ($sejak !== null) {
@@ -1406,6 +1450,9 @@ function wa_format_izin_disetujui_pembimbing(
     int $approvedByUserId = 0
 ): string {
     $jenisCek = $jenisRaw !== '' ? $jenisRaw : $jenisLabel;
+    if (perizinan_jenis_izin_normalize($jenisCek) === 'SAKIT') {
+        $alasan = perizinan_wa_alasan_rahasia_sakit();
+    }
     $baseSlug = 'izin_disetujui_pembimbing';
     $slug = wa_template_slug_izin_disetujui($baseSlug, $jenisCek);
     $pesan = wa_template_render_izin_disetujui($pdo, $baseSlug, $jenisCek, perizinan_wa_vars_disetujui($jenisCek, [
@@ -1655,6 +1702,9 @@ function wa_format_izin_disetujui_pengurus(
     int $approvedByUserId = 0
 ): string {
     $jenisCek = $jenisRaw !== '' ? $jenisRaw : $jenisLabel;
+    if (perizinan_jenis_izin_normalize($jenisCek) === 'SAKIT') {
+        $alasan = perizinan_wa_alasan_rahasia_sakit();
+    }
     $baseSlug = 'izin_disetujui_pengurus';
     $slug = wa_template_slug_izin_disetujui($baseSlug, $jenisCek);
     $pesan = wa_template_render_izin_disetujui($pdo, $baseSlug, $jenisCek, perizinan_wa_vars_disetujui($jenisCek, [
@@ -1745,7 +1795,7 @@ function perizinan_kirim_wa_pengurus_disetujui(
         $tglSelesai,
         $jamMulai,
         $jamSelesai,
-        (string) ($izinRow['alasan'] ?? '-'),
+        perizinan_wa_alasan_tampil($izinRow, $pdo),
         perizinan_nama_pengurus_by_id($pdo, $approvedByUserId),
         $daftarSantri,
         $jenisRaw,
@@ -1863,7 +1913,7 @@ function perizinan_kirim_wa_wali_disetujui(
         $jenisRaw,
         $tglSelesai,
         $jamSelesai,
-        perizinan_wa_alasan_tampil($izinRow, $pdo),
+        perizinan_wa_alasan_tampil($izinRow, $pdo, true),
         $tglMulai,
         $jamMulai,
         $approvedByUserId
@@ -2020,7 +2070,7 @@ function perizinan_kirim_wa_pembimbing_disetujui(
                     $tglSelesai,
                     $jamMulai,
                     $jamSelesai,
-                    (string) ($izinRow['alasan'] ?? '-'),
+                    perizinan_wa_alasan_tampil($izinRow, $pdo),
                     $namaPb !== '' ? $namaPb : 'Pembimbing',
                     $jenisRaw,
                     '',
@@ -2048,7 +2098,7 @@ function perizinan_kirim_wa_pembimbing_disetujui(
                 $tglSelesai,
                 $jamMulai,
                 $jamSelesai,
-                (string) ($izinRow['alasan'] ?? '-'),
+                perizinan_wa_alasan_tampil($izinRow, $pdo),
                 $namaPb,
                 $jenisRaw,
                 '',
@@ -2093,10 +2143,11 @@ function perizinan_kirim_wa_rombongan_disetujui(
     }
 
     $jenisRaw = strtoupper(trim($jenisIzin));
+    $alasanPublik = $jenisRaw === 'SAKIT' ? perizinan_wa_alasan_rahasia_sakit() : $alasan;
     $meta = $rombonganId > 0 ? (perizinan_rombongan_meta($pdo, $rombonganId) ?: []) : [];
     $vars = perizinan_wa_vars_rombongan($pdo, [
         'jenis_izin' => $jenisRaw,
-        'alasan' => $alasan,
+        'alasan' => $alasanPublik,
         'tujuan' => (string) ($meta['tujuan'] ?? ''),
         'tanggal_mulai' => $tglMulai,
         'tanggal_selesai' => $tglSelesai,
@@ -2213,7 +2264,7 @@ function perizinan_kirim_wa_grup_fonte(
         'tanggal_selesai' => $tglSelesai,
         'jam_mulai' => $jamMulai,
         'jam_selesai' => $jamSelesai,
-        'alasan' => (string) ($izinRow['alasan'] ?? '-'),
+        'alasan' => perizinan_wa_alasan_tampil($izinRow, $pdo),
         'nama_ponpes' => trim((string) app_setting($pdo, 'nama_ponpes', 'Pondok Pesantren')),
         'doa' => '',
     ], $pdo, $approvedByUserId));
@@ -2854,7 +2905,10 @@ function perizinan_finalisasi_setelah_input(PDO $pdo, int $izinId, int $userId):
         return ['ok' => true, 'message' => 'Izin sudah aktif.', 'wa' => ['pembimbing' => 0, 'grup' => 0, 'pengurus' => 0, 'total' => 0]];
     }
 
-    return perizinan_setujui_izin_satu($pdo, $row, $userId, false, [], false);
+    // Sakit / keluar / tugas: antre Koordinator bidang (bukan auto-setujui).
+    require_once __DIR__ . '/izin_bidang.php';
+
+    return izin_bidang_antrikan_dari_input($pdo, $izinId, $userId);
 }
 
 /** Finalisasi data lama: izin syar'i sudah distempel pengasuh tetapi masih PENDING. */
