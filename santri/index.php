@@ -9,6 +9,7 @@ require_once __DIR__ . '/../helpers/santri_list_sort.php';
 require_once __DIR__ . '/../helpers/santri_foto.php';
 
 require_roles(['admin', 'pengurus']);
+$canSantriKartuQr = user_can_santri_kartu_qr();
 santri_list_sort_mode($_GET['santri_sort'] ?? null);
 require_once __DIR__ . '/../helpers/santri_keluar.php';
 require_once __DIR__ . '/../helpers/kelas_ruangan.php';
@@ -152,19 +153,23 @@ require_once __DIR__ . '/../includes/header.php';
                 </p>
             </div>
         </form>
+        <?php if ($canSantriKartuQr): ?>
         <div class="d-flex flex-wrap justify-content-end align-items-center gap-2 mb-2">
             <button type="button" class="btn btn-outline-success btn-sm" id="btn-cetak-kartu-batch" disabled>
                 <i class="fa-solid fa-file-lines me-1"></i> Cetak Kartu Tes Terpilih
             </button>
         </div>
         <form id="form-kartu-batch" method="get" action="<?= htmlspecialchars(app_href('/santri/kartu_batch.php')) ?>">
+        <?php endif; ?>
         <div class="table-responsive">
             <table class="table table-striped table-hover align-middle mb-0 santri-aktif-table santri-aktif-table--ringkas" id="santri-aktif-table">
                 <thead>
                 <tr>
+                    <?php if ($canSantriKartuQr): ?>
                     <th class="text-center" style="width:38px">
                         <input type="checkbox" id="chk-all-santri" title="Pilih semua di halaman ini">
                     </th>
+                    <?php endif; ?>
                     <th class="santri-col-extra">QR</th>
                     <th>NIS</th>
                     <th class="santri-list-name-cell">Nama</th>
@@ -185,10 +190,12 @@ require_once __DIR__ . '/../includes/header.php';
                         $sid = (int) $item['id'];
                         ?>
                         <tr class="santri-aktif-row">
+                            <?php if ($canSantriKartuQr): ?>
                             <td class="text-center">
                                 <input type="checkbox" class="chk-santri-batch" name="ids[]" value="<?= $sid ?>">
                             </td>
-                            <td class="santri-col-extra"><?= htmlspecialchars($item['qr'] ?: '-') ?></td>
+                            <?php endif; ?>
+                            <td class="santri-col-extra"><?= $canSantriKartuQr ? htmlspecialchars($item['qr'] ?: '-') : '•••' ?></td>
                             <td class="font-monospace small">
                                 <?= htmlspecialchars($item['nis']) ?>
                                 <?php if (!empty($nisDupMap[$sid])): ?>
@@ -231,6 +238,7 @@ require_once __DIR__ . '/../includes/header.php';
                             </td>
                             <td class="santri-aksi-cell">
                                 <div class="santri-aksi-stack">
+                                    <?php if ($canSantriKartuQr): ?>
                                     <div class="santri-aksi-row">
                                         <a href="<?= htmlspecialchars(app_href('/santri/kartu_id.php?id=' . $sid)) ?>" class="btn btn-outline-primary btn-santri-mini" title="Kartu santri 54×86 mm — download JPG" target="_blank" rel="noopener">
                                             <i class="fa-solid fa-id-card"></i> Kartu
@@ -242,6 +250,7 @@ require_once __DIR__ . '/../includes/header.php';
                                             <i class="fa-solid fa-file-lines"></i> Tes
                                         </a>
                                     </div>
+                                    <?php endif; ?>
                                     <div class="santri-aksi-row">
                                         <a href="<?= htmlspecialchars(app_href('/santri/riwayat.php?id=' . $sid)) ?>" class="btn btn-outline-info btn-santri-mini">Riwayat</a>
                                         <a href="<?= htmlspecialchars(app_href('/santri/edit.php?id=' . $sid)) ?>"
@@ -259,13 +268,13 @@ require_once __DIR__ . '/../includes/header.php';
                     <?php endforeach; ?>
                 <?php else: ?>
                     <tr>
-                        <td colspan="13" class="text-center text-muted">Belum ada data santri aktif.</td>
+                        <td colspan="<?= $canSantriKartuQr ? 13 : 12 ?>" class="text-center text-muted">Belum ada data santri aktif.</td>
                     </tr>
                 <?php endif; ?>
                 </tbody>
             </table>
         </div>
-        </form>
+        <?php if ($canSantriKartuQr): ?></form><?php endif; ?>
         <?php if ($totalPages > 1):
             $pageBase = ['per_page' => $perPage];
             if ($q !== '') {

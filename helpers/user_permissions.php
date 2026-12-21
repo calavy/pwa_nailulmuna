@@ -63,7 +63,22 @@ function user_permission_is_pkpps_key(string $key): bool
 }
 
 /**
- * Grup untuk form admin (urutan tampilan).
+ * Key yang wajib dicentang eksplisit di DB (tidak ikut "akses penuh" admin tanpa ACL).
+ *
+ * @return list<string>
+ */
+function user_permission_explicit_only_keys(): array
+{
+    return ['santri_kartu_qr'];
+}
+
+function user_permission_requires_explicit_grant(string $permissionKey): bool
+{
+    return in_array($permissionKey, user_permission_explicit_only_keys(), true);
+}
+
+/**
+ * Grup untuk form admin (urutan tampilan) — dikelompokkan per bidang.
  *
  * @return array<string, array{label:string, permissions:array<string, string>}>
  */
@@ -71,63 +86,68 @@ function user_permission_groups(): array
 {
     return [
         'umum' => [
-            'label' => 'Umum',
+            'label' => 'Umum & Dashboard',
             'permissions' => [
                 'dashboard' => 'Dashboard',
             ],
         ],
-        'keuangan' => [
-            'label' => 'Keuangan (submenu — centang per bagian)',
-            'permissions' => [
-                'keuangan_laporan' => 'Laporan — dashboard, neraca, arus kas, rekap POS, laporan syahriyah',
-                'keuangan_transaksi' => 'Transaksi — input bayar, tagihan, riwayat, pemasukan, pengeluaran',
-                'keuangan_potongan' => 'Potongan Syahriyah',
-                'keuangan_talangan' => 'Dana Talangan',
-                'keuangan_inventaris' => 'Inventaris Aset',
-                'keuangan_pengaturan_modul' => 'Pengaturan modul keuangan (tarif, akun, alokasi)',
-                'keuangan_cashless_scan' => 'Top Up / Scan Cashless',
-                'keuangan_cashless_laporan' => 'Laporan Cashless Koperasi',
-                'keuangan_cashless_setor' => 'Setor Cashless Koperasi',
-                'keuangan_cashless_pin' => 'Rekap Saldo & PIN Cashless',
-            ],
-        ],
-        'keuangan_bos' => [
-            'label' => 'Keuangan BOS (PKPPS — terpisah dari keuangan pondok)',
-            'permissions' => [
-                'keuangan_bos_laporan' => 'Dashboard & laporan BOS (BKU, LRA)',
-                'keuangan_bos_transaksi' => 'Input penerimaan satu klik & pengeluaran BOS',
-                'keuangan_bos_pengaturan' => 'Pengaturan nominal BOS & akun kas/bank',
-            ],
-        ],
         'santri' => [
-            'label' => 'Santri & Data',
+            'label' => 'Santri & Kartu QR',
             'permissions' => [
-                'santri_index' => 'Santri Aktif',
+                'santri_index' => 'Santri Aktif (lihat data)',
                 'santri_create' => 'Tambah / Edit Santri',
                 'santri_import' => 'Import Santri',
+                'santri_kartu_qr' => 'Lihat, Cetak & Unduh Kartu / QR Santri',
                 'inventaris_barang' => 'Kelengkapan Barang Inventaris',
             ],
         ],
+        'ketertiban' => [
+            'label' => 'Ketertiban & Presensi',
+            'permissions' => [
+                'presensi_scan' => 'Scan Presensi (santri & pembimbing)',
+                'presensi_petugas_jamaah' => 'Buka/Tutup & Kelola Petugas Jamaah',
+                'presensi_perangkat' => 'Kelola Perangkat HP Whitelist',
+                'presensi_admin' => 'Hapus / Generate ALPA Presensi',
+                'jadwal_jamaah' => 'Jadwal Jama\'ah (waktu & munawib harian)',
+                'munawib' => 'Munawib — data pengganti pembimbing',
+            ],
+        ],
+        'perizinan_bidang' => [
+            'label' => 'Perizinan & Eskalasi',
+            'permissions' => [
+                'perizinan' => 'Perizinan — review & setujui',
+                'perizinan_permohonan' => 'Perizinan — ajukan permohonan',
+                'izin_koordinator_ketertiban' => 'Izin — Koordinator Ketertiban',
+                'izin_awan_ketertiban' => "Izin — A'wan Ketertiban",
+                'izin_kabid_asrama' => 'Izin — Kabid Asrama (eskalasi)',
+                'izin_kabid_tugas' => 'Izin — Kabid (persetujuan izin tugas)',
+            ],
+        ],
+        'kesehatan' => [
+            'label' => 'Kesehatan',
+            'permissions' => [
+                'kesehatan' => 'Rekomendasi kesehatan (sie kesehatan)',
+                'izin_koordinator_kesehatan' => 'Izin — Koordinator Kesehatan',
+                'izin_awan_kesehatan' => "Izin — A'wan Kesehatan",
+            ],
+        ],
         'kajian' => [
-            'label' => 'Kajian (Ta\'lim) — centang per submenu',
+            'label' => 'Kajian / Ta\'lim & Pembimbing',
             'permissions' => [
                 'jadwal' => 'Jadwal & kegiatan Ta\'lim',
                 'jadwal_import' => 'Import jadwal Excel/CSV',
+                'pembimbing' => 'Data Pembimbing',
+                'pembimbing_perizinan' => 'Izin Pembimbing',
+                'pembimbing_dashboard' => 'Portal pembimbing — beranda & keaktivan kajian',
+                'pembimbing_jadwal' => 'Jadwal kegiatan pembimbing',
+                'rekap_pembimbing' => 'Payroll / Gaji Pembimbing',
                 'akademik_hafalan' => 'Setoran hafalan, bait, kalender, rapor',
                 'akademik_setoran' => 'Input setoran scan (pembimbing/munawib)',
                 'akademik_ikhtibar' => 'Tugas Ikhtibar (buat, nilai, rekap)',
-                'pembimbing_dashboard' => 'Portal pembimbing — beranda & keaktivan kajian',
-                'pembimbing_jadwal' => 'Jadwal kegiatan pembimbing',
-            ],
-        ],
-        'jamaah' => [
-            'label' => 'Jama\'ah — centang per submenu',
-            'permissions' => [
-                'jadwal_jamaah' => 'Kegiatan & presensi Jama\'ah',
             ],
         ],
         'pkpps_modul' => [
-            'label' => 'PKPPS — centang per submenu',
+            'label' => 'PKPPS',
             'permissions' => [
                 'pkpps_dashboard' => 'Dashboard PKPPS (ringkasan)',
                 'pkpps_santri' => 'Santri PKPPS — data & import',
@@ -137,27 +157,27 @@ function user_permission_groups(): array
                 'pembimbing_pkpps' => 'Portal pembimbing — santri & tugas PKPPS',
             ],
         ],
-        'operasional' => [
-            'label' => 'Operasional Harian (submenu)',
+        'keuangan' => [
+            'label' => 'Keuangan, SIPNa, Cashless & BOS',
             'permissions' => [
-                'presensi_scan' => 'Scan Presensi (santri & pembimbing)',
-                'presensi_perangkat' => 'Kelola perangkat scan (whitelist HP)',
-                'perizinan' => 'Perizinan — review & setujui',
-                'perizinan_permohonan' => 'Perizinan — ajukan permohonan',
-                'kesehatan' => 'Rekomendasi kesehatan (sie kesehatan)',
-                'munawib' => 'Munawib — data pengganti pembimbing',
-            ],
-        ],
-        'pembimbing' => [
-            'label' => 'Pembimbing',
-            'permissions' => [
-                'pembimbing' => 'Data Pembimbing',
-                'pembimbing_perizinan' => 'Izin Pembimbing',
-                'rekap_pembimbing' => 'Payroll / Gaji Pembimbing',
+                'keuangan_sipna' => 'SIPNa Tahap 1',
+                'keuangan_laporan' => 'Laporan Keuangan Pondok',
+                'keuangan_transaksi' => 'Input Transaksi & Tagihan',
+                'keuangan_potongan' => 'Potongan Syahriyah',
+                'keuangan_talangan' => 'Dana Talangan',
+                'keuangan_inventaris' => 'Inventaris Aset Keuangan',
+                'keuangan_pengaturan_modul' => 'Pengaturan Modul Keuangan',
+                'keuangan_cashless_scan' => 'Top Up / Scan Cashless',
+                'keuangan_cashless_laporan' => 'Laporan Cashless Koperasi',
+                'keuangan_cashless_setor' => 'Setor Cashless Koperasi',
+                'keuangan_cashless_pin' => 'Rekap Saldo & PIN Cashless',
+                'keuangan_bos_laporan' => 'Laporan BOS (BKU, LRA)',
+                'keuangan_bos_transaksi' => 'Transaksi Penerimaan & Pengeluaran BOS',
+                'keuangan_bos_pengaturan' => 'Pengaturan Nominal & Akun BOS',
             ],
         ],
         'rekap' => [
-            'label' => 'Rekap & Poin (submenu)',
+            'label' => 'Rekap & Poin',
             'permissions' => [
                 'rekap' => 'Rekap Presensi (pusat laporan)',
                 'rekap_keaktifan_hari' => 'Keaktifan Santri Hari Ini',
@@ -170,19 +190,12 @@ function user_permission_groups(): array
             ],
         ],
         'pengaturan' => [
-            'label' => 'Pengaturan Pondok',
+            'label' => 'Pengaturan & Yayasan',
             'permissions' => [
-                'pengaturan' => 'Pengaturan umum (pondok, master data, kalender, dll.)',
-                'poin_settings' => 'Peraturan Poin (legacy)',
-                'settings_umum' => 'Settings Umum (legacy)',
+                'pengaturan' => 'Pengaturan umum (pondok, master data, kalender, poin, dll.)',
                 'settings_admin' => 'Kelola Akses User',
                 'settings_portal_pembimbing' => 'Banner Portal Pembimbing (Kajian, PKPPS, Jama\'ah)',
-            ],
-        ],
-        'yayasan' => [
-            'label' => 'Yayasan',
-            'permissions' => [
-                'yayasan' => 'Pengurus, rapat, notulen, executive',
+                'yayasan' => 'Yayasan — pengurus, rapat, notulen, executive',
             ],
         ],
     ];
@@ -199,6 +212,175 @@ function user_permission_flat_options(): array
     }
 
     return $flat;
+}
+
+/**
+ * Metadata tampilan Atur Akses: judul manusiawi, hint 1 baris, badge risiko.
+ *
+ * @return array{title:string,hint:string,badges:list<array{kind:string,label:string}>}
+ */
+function user_permission_ui_item(string $key, string $fallbackLabel = ''): array
+{
+    $titleMap = [
+        'dashboard' => 'Dashboard Beranda',
+        'santri_index' => 'Lihat Data Santri Aktif',
+        'santri_create' => 'Tambah & Edit Data Santri',
+        'santri_import' => 'Import Data Santri (Excel/CSV)',
+        'santri_kartu_qr' => 'Lihat, Cetak & Unduh Kartu / QR Santri',
+        'inventaris_barang' => 'Kelengkapan Barang Inventaris',
+        'presensi_scan' => 'Scan Presensi Kamera',
+        'presensi_petugas_jamaah' => 'Kelola Petugas Jamaah (Imam, Petugas 1 & 2)',
+        'presensi_perangkat' => 'Daftarkan Perangkat HP Whitelist',
+        'presensi_admin' => 'Hapus Data / Generate ALPA Presensi',
+        'jadwal_jamaah' => 'Atur Jadwal & Munawib Jamaah',
+        'munawib' => 'Kelola Data Munawib',
+        'perizinan' => 'Review & Setujui Perizinan',
+        'perizinan_permohonan' => 'Ajukan Permohonan Izin',
+        'izin_koordinator_ketertiban' => 'Persetujuan Koordinator Ketertiban',
+        'izin_awan_ketertiban' => "Persetujuan A'wan Ketertiban",
+        'izin_kabid_asrama' => 'Eskalasi Kabid Asrama',
+        'izin_kabid_tugas' => 'Persetujuan Kabid Izin Tugas',
+        'kesehatan' => 'Rekomendasi Kesehatan',
+        'izin_koordinator_kesehatan' => 'Persetujuan Koordinator Kesehatan',
+        'izin_awan_kesehatan' => "Persetujuan A'wan Kesehatan",
+        'jadwal' => 'Jadwal & Kegiatan Ta\'lim',
+        'jadwal_import' => 'Import Jadwal Excel/CSV',
+        'pembimbing' => 'Data Master Pembimbing',
+        'pembimbing_perizinan' => 'Izin Pembimbing',
+        'pembimbing_dashboard' => 'Portal Beranda Pembimbing',
+        'pembimbing_jadwal' => 'Jadwal Kegiatan Pembimbing',
+        'rekap_pembimbing' => 'Payroll / Gaji Pembimbing',
+        'akademik_hafalan' => 'Setoran Hafalan & Rapor',
+        'akademik_setoran' => 'Input Setoran Scan',
+        'akademik_ikhtibar' => 'Tugas & Nilai Ikhtibar',
+        'pkpps_dashboard' => 'Dashboard PKPPS',
+        'pkpps_santri' => 'Data Santri PKPPS',
+        'pkpps_jadwal' => 'Jadwal PKPPS',
+        'pkpps_tugas' => 'Tugas & Soal PKPPS',
+        'pkpps_rekap' => 'Rekap Keaktivan PKPPS',
+        'pembimbing_pkpps' => 'Portal Pembimbing PKPPS',
+        'keuangan_sipna' => 'Modul SIPNa Tahap 1',
+        'keuangan_laporan' => 'Laporan Keuangan Pondok',
+        'keuangan_transaksi' => 'Input Transaksi & Tagihan',
+        'keuangan_potongan' => 'Potongan Syahriyah',
+        'keuangan_talangan' => 'Dana Talangan',
+        'keuangan_inventaris' => 'Inventaris Aset Keuangan',
+        'keuangan_pengaturan_modul' => 'Pengaturan Modul Keuangan',
+        'keuangan_cashless_scan' => 'Top Up / Scan Cashless',
+        'keuangan_cashless_laporan' => 'Laporan Cashless',
+        'keuangan_cashless_setor' => 'Setor Cashless Koperasi',
+        'keuangan_cashless_pin' => 'Rekap Saldo & PIN Cashless',
+        'keuangan_bos_laporan' => 'Laporan BOS',
+        'keuangan_bos_transaksi' => 'Transaksi BOS',
+        'keuangan_bos_pengaturan' => 'Pengaturan BOS',
+        'rekap' => 'Pusat Rekap Presensi',
+        'rekap_keaktifan_hari' => 'Keaktifan Santri Hari Ini',
+        'rekap_keaktifan' => 'Rekap Keaktifan Tahunan',
+        'rekap_telat' => 'Rekap Keterlambatan',
+        'rekap_perizinan' => 'Rekap Perizinan Bulanan',
+        'rekap_munawib' => 'Laporan Munawib',
+        'poin_input' => 'Input Poin Pelanggaran/Prestasi',
+        'poin_rekap' => 'Rekap Poin',
+        'pengaturan' => 'Pengaturan Umum Pondok',
+        'settings_admin' => 'Kelola Akses & Akun User',
+        'settings_portal_pembimbing' => 'Banner Portal Pembimbing',
+        'yayasan' => 'Modul Yayasan',
+    ];
+    $hintMap = [
+        'dashboard' => 'Membuka halaman beranda setelah login.',
+        'santri_index' => 'Melihat daftar dan profil ringkas santri aktif (tanpa cetak kartu/QR).',
+        'santri_create' => 'Menambah atau mengubah biodata santri.',
+        'santri_import' => 'Mengunggah data santri massal dari berkas.',
+        'santri_kartu_qr' => 'Wajib dibatasi hanya untuk admin khusus pencetak kartu santri.',
+        'inventaris_barang' => 'Mengelola inventaris barang kelengkapan santri/pondok.',
+        'presensi_scan' => 'Menggunakan kamera Multi Scan untuk absensi santri/pembimbing/munawib.',
+        'presensi_petugas_jamaah' => 'Mengatur Imam, Petugas 1 & 2, serta membuka/tutup jendela jamaah.',
+        'presensi_perangkat' => 'Mendaftarkan atau mencabut HP petugas yang boleh scan (whitelist).',
+        'presensi_admin' => 'Fitur berisiko: generate ALPA dan membersihkan data presensi bermasalah.',
+        'jadwal_jamaah' => 'Mengatur waktu sholat jamaah dan munawib harian Putra/Putri.',
+        'munawib' => 'Menambah/mengedit data munawib dan kartu pengganti pembimbing.',
+        'perizinan' => 'Meninjau antrian izin dan menyetujui atau menolak.',
+        'perizinan_permohonan' => 'Membuat permohonan izin baru untuk santri.',
+        'izin_koordinator_ketertiban' => 'Menerima antrian persetujuan tahap Koordinator Ketertiban.',
+        'izin_awan_ketertiban' => "Menerima antrian persetujuan tahap A'wan Ketertiban.",
+        'izin_kabid_asrama' => 'Menangani eskalasi izin ke Kabid Asrama.',
+        'izin_kabid_tugas' => 'Menyetujui izin tugas di tingkat Kabid.',
+        'kesehatan' => 'Membuka rekomendasi dan catatan sie kesehatan.',
+        'izin_koordinator_kesehatan' => 'Menerima antrian persetujuan tahap Koordinator Kesehatan.',
+        'izin_awan_kesehatan' => "Menerima antrian persetujuan tahap A'wan Kesehatan.",
+        'jadwal' => 'Mengelola jadwal kegiatan ta\'lim (bukan jamaah).',
+        'jadwal_import' => 'Mengimpor jadwal dari spreadsheet.',
+        'pembimbing' => 'CRUD data pembimbing dan kartu pembimbing.',
+        'pembimbing_perizinan' => 'Mengelola izin cuti/ketidakhadiran pembimbing.',
+        'pembimbing_dashboard' => 'Akses portal beranda pembimbing.',
+        'pembimbing_jadwal' => 'Melihat jadwal yang diampu pembimbing.',
+        'rekap_pembimbing' => 'Melihat payroll dan rekap gaji pembimbing.',
+        'akademik_hafalan' => 'Mengelola setoran hafalan, bait, dan rapor.',
+        'akademik_setoran' => 'Mencatat setoran lewat scan kartu.',
+        'akademik_ikhtibar' => 'Membuat tugas, menilai, dan merekap ikhtibar.',
+        'pkpps_dashboard' => 'Ringkasan modul PKPPS.',
+        'pkpps_santri' => 'Data dan import santri PKPPS.',
+        'pkpps_jadwal' => 'Kelola jadwal PKPPS.',
+        'pkpps_tugas' => 'Kelola tugas/soal PKPPS (admin).',
+        'pkpps_rekap' => 'Laporan keaktivan PKPPS.',
+        'pembimbing_pkpps' => 'Portal pembimbing untuk santri & tugas PKPPS.',
+        'keuangan_sipna' => 'Akses modul SIPNa — beri hanya kepada bendahara/operator SIPNa.',
+        'keuangan_laporan' => 'Melihat neraca, arus kas, dan laporan syahriyah.',
+        'keuangan_transaksi' => 'Menginput pembayaran, tagihan, pemasukan, dan pengeluaran.',
+        'keuangan_potongan' => 'Mengelola potongan syahriyah.',
+        'keuangan_talangan' => 'Mengelola dana talangan (berisiko keuangan).',
+        'keuangan_inventaris' => 'Inventaris aset sisi keuangan.',
+        'keuangan_pengaturan_modul' => 'Mengubah tarif, akun, dan alokasi keuangan.',
+        'keuangan_cashless_scan' => 'Melakukan top-up/scan cashless koperasi.',
+        'keuangan_cashless_laporan' => 'Melihat laporan cashless.',
+        'keuangan_cashless_setor' => 'Mencatat setoran cashless koperasi.',
+        'keuangan_cashless_pin' => 'Melihat rekap saldo dan PIN cashless.',
+        'keuangan_bos_laporan' => 'Laporan BOS PKPPS (BKU/LRA).',
+        'keuangan_bos_transaksi' => 'Input penerimaan dan pengeluaran BOS.',
+        'keuangan_bos_pengaturan' => 'Mengatur nominal dan akun BOS.',
+        'rekap' => 'Membuka hub pusat rekap presensi.',
+        'rekap_keaktifan_hari' => 'Melihat keaktifan santri hari ini.',
+        'rekap_keaktifan' => 'Melihat rekap keaktifan tahunan.',
+        'rekap_telat' => 'Melihat rekap keterlambatan.',
+        'rekap_perizinan' => 'Melihat rekap perizinan bulanan.',
+        'rekap_munawib' => 'Melihat laporan kehadiran munawib.',
+        'poin_input' => 'Menginput poin pelanggaran atau prestasi.',
+        'poin_rekap' => 'Melihat rekap poin santri.',
+        'pengaturan' => 'Mengubah pengaturan umum pondok, kalender, poin, WA, dll.',
+        'settings_admin' => 'Mengelola akun user dan mencentang hak akses — sangat sensitif.',
+        'settings_portal_pembimbing' => 'Mengatur banner/portal pembimbing.',
+        'yayasan' => 'Mengakses menu yayasan (rapat, notulen, pengawasan).',
+    ];
+
+    $sensitif = [
+        'santri_kartu_qr',
+        'presensi_admin',
+        'presensi_perangkat',
+        'settings_admin',
+        'keuangan_sipna',
+        'keuangan_transaksi',
+        'keuangan_talangan',
+    ];
+    $koordinator = [
+        'izin_koordinator_ketertiban',
+        'izin_koordinator_kesehatan',
+    ];
+
+    $title = $titleMap[$key] ?? ($fallbackLabel !== '' ? $fallbackLabel : $key);
+    $hint = $hintMap[$key] ?? 'Memberikan akses ke fitur terkait di menu aplikasi.';
+    $badges = [];
+    if (in_array($key, $sensitif, true)) {
+        $badges[] = ['kind' => 'sensitif', 'label' => 'SENSITIF'];
+    }
+    if (in_array($key, $koordinator, true)) {
+        $badges[] = ['kind' => 'koordinator', 'label' => 'KHUSUS KOORDINATOR'];
+    }
+
+    return [
+        'title' => $title,
+        'hint' => $hint,
+        'badges' => $badges,
+    ];
 }
 
 /** @return array<string, string> path => permission_key */
@@ -226,11 +408,12 @@ function user_permission_path_map_base(): array
         '/santri/muqim_boyong.php' => 'santri_index',
         '/santri/create.php' => 'santri_create',
         '/santri/edit.php' => 'santri_create',
-        '/santri/kartu.php' => 'santri_index',
-        '/santri/kartu_id.php' => 'santri_index',
-        '/santri/kartu_sementara.php' => 'santri_index',
-        '/santri/kartu_qr.php' => 'santri_index',
-        '/santri/kartu_batch.php' => 'santri_index',
+        '/santri/kartu.php' => 'santri_kartu_qr',
+        '/santri/kartu_id.php' => 'santri_kartu_qr',
+        '/santri/kartu_sementara.php' => 'santri_kartu_qr',
+        '/santri/kartu_sementara_aktif.php' => 'santri_kartu_qr',
+        '/santri/kartu_qr.php' => 'santri_kartu_qr',
+        '/santri/kartu_batch.php' => 'santri_kartu_qr',
         '/inventaris/index.php' => 'inventaris_barang',
         '/inventaris/import.php' => 'inventaris_barang',
         '/inventaris/kode.php' => 'inventaris_barang',
@@ -246,11 +429,17 @@ function user_permission_path_map_base(): array
         '/presensi/scan.php' => 'presensi_scan',
         '/presensi/jendela.php' => 'presensi_scan',
         '/presensi/perangkat.php' => 'presensi_perangkat',
+        '/presensi/petugas.php' => 'presensi_petugas_jamaah',
+        '/presensi/alpha.php' => 'presensi_admin',
+        '/presensi/bersihkan.php' => 'presensi_admin',
         '/presensi/kedatangan.php' => 'presensi_scan',
         '/presensi/kedatangan_scan.php' => 'presensi_scan',
         '/presensi/kegiatan_khusus.php' => 'presensi_scan',
         '/presensi/rekap_tanpa_scan.php' => 'rekap_keaktifan',
         '/api/presensi/kegiatan_slot_santri.php' => 'rekap_keaktifan',
+        '/jadwal/index.php?tab=jamaah_munawib' => 'jadwal_jamaah',
+        '/jadwal/index.php?tab=jamaah' => 'jadwal_jamaah',
+        '/jadwal/index.php?tab=petugas_jamaah' => 'presensi_petugas_jamaah',
         '/jadwal/index.php' => 'jadwal',
         '/jadwal/tambah.php' => 'jadwal',
         '/jadwal/kegiatan.php' => 'jadwal',
@@ -270,8 +459,6 @@ function user_permission_path_map_base(): array
         '/pkpps/pengaturan_rapor.php' => 'pkpps_tugas',
         '/rekap/pkpps_keaktivan.php' => 'pkpps_rekap',
         '/rekap/pkpps_keaktifan_hari.php' => 'pkpps_rekap',
-        '/jadwal/kegiatan.php' => 'jadwal_jamaah',
-        '/jadwal/tambah_kegiatan.php' => 'jadwal_jamaah',
         '/settings/tingkatan.php' => 'pengaturan',
         '/settings/tingkatan.php#pkpps' => 'pengaturan',
         '/pembimbing/munawib.php' => 'munawib',
@@ -347,6 +534,8 @@ function user_permission_path_map_base(): array
         '/perizinan/permohonan.php' => 'perizinan_permohonan',
         '/perizinan/keluar.php' => 'perizinan_permohonan',
         '/perizinan/saringan.php' => 'perizinan',
+        '/perizinan/antrian_bidang.php' => 'perizinan',
+        '/perizinan/cek_keluarga_ulang.php' => 'perizinan_permohonan',
         '/perizinan/laporan_petugas.php' => 'perizinan',
         '/admin/surat_nomor.php' => 'perizinan',
         '/admin/rekap_surat_izin.php' => 'perizinan',
@@ -463,6 +652,7 @@ function user_permission_path_map_keuangan(): array
         '/keuangan/perbaikan-saku.php' => 'keuangan_cashless_scan',
         '/keuangan/potongan_syahriyah.php' => 'keuangan_potongan',
         '/keuangan/talangan.php' => 'keuangan_talangan',
+        '/keuangan/sipna.php' => 'keuangan_sipna',
         '/keuangan/inventaris.php' => 'keuangan_inventaris',
         '/keuangan/pengaturan.php' => 'keuangan_pengaturan_modul',
         '/keuangan/panduan.php' => 'keuangan_pengaturan_modul',
@@ -570,6 +760,19 @@ function user_permission_alt_keys_for_path(string $requestPath): array
         '/perizinan/penepian_keaktifan.php' => [
             'rekap_keaktifan_hari',
         ],
+        '/perizinan/antrian_bidang.php' => [
+            'izin_koordinator_kesehatan',
+            'izin_awan_kesehatan',
+            'izin_koordinator_ketertiban',
+            'izin_awan_ketertiban',
+            'izin_kabid_asrama',
+            'izin_kabid_tugas',
+            'kesehatan',
+        ],
+        '/perizinan/cek_keluarga_ulang.php' => [
+            'perizinan',
+            'perizinan_permohonan',
+        ],
         '/pengasuh/dashboard.php' => [
             'rekap_keaktifan',
             'rekap',
@@ -613,79 +816,37 @@ function user_permission_allowed_for_path(string $requestPath, string $primaryKe
     return false;
 }
 
-/** @return list<string> */
-function user_permission_rekap_bundle_keys(): array
-{
-    return [
-        'rekap',
-        'rekap_keaktifan_hari',
-        'rekap_keaktifan',
-        'rekap_telat',
-        'rekap_perizinan',
-        'rekap_munawib',
-        'rekap_pembimbing',
-    ];
-}
-
 /**
- * Perluas peta izin: legacy / grup bundle (keuangan, pusat rekap, dll.).
+ * Perluas peta izin: legacy bundle sempit saja (tanpa auto-buka modul sensitif).
  *
  * @param array<string, int> $map
  * @return array<string, int>
  */
 function user_permission_expand_allowed_map(array $map): array
 {
+    // Legacy key tunggal "keuangan" / "keuangan_bos" → pecah ke key granular.
     if (isset($map['keuangan'])) {
         foreach (user_permission_keuangan_keys() as $k) {
             $map[$k] = 1;
         }
+        unset($map['keuangan']);
     }
     if (isset($map['keuangan_bos'])) {
         foreach (user_permission_keuangan_bos_keys() as $k) {
             $map[$k] = 1;
         }
+        unset($map['keuangan_bos']);
     }
     if (isset($map['rekap_hub'])) {
         $map['rekap'] = 1;
         unset($map['rekap_hub']);
     }
-    if (isset($map['rekap'])) {
-        foreach (user_permission_rekap_bundle_keys() as $k) {
-            $map[$k] = 1;
-        }
+    // Legacy alias settings
+    if (isset($map['poin_settings']) || isset($map['settings_umum'])) {
+        $map['pengaturan'] = 1;
+        unset($map['poin_settings'], $map['settings_umum']);
     }
-    if (isset($map['perizinan'])) {
-        foreach (['perizinan_permohonan'] as $k) {
-            $map[$k] = 1;
-        }
-    }
-    if (isset($map['jadwal'])) {
-        $map['jadwal_import'] = 1;
-        $map['jadwal_jamaah'] = 1;
-        foreach (user_permission_pkpps_keys() as $k) {
-            $map[$k] = 1;
-        }
-    }
-    if (isset($map['jadwal_jamaah'])) {
-        $map['jadwal'] = 1;
-    }
-    if (isset($map['pkpps_dashboard'])) {
-        foreach (user_permission_pkpps_keys() as $k) {
-            $map[$k] = 1;
-        }
-    }
-    foreach (user_permission_pkpps_keys() as $pkKey) {
-        if (isset($map[$pkKey])) {
-            $map['pkpps_dashboard'] = 1;
-            break;
-        }
-    }
-    if (isset($map['akademik_hafalan'])) {
-        $map['akademik_setoran'] = 1;
-    }
-    if (isset($map['settings_admin'])) {
-        $map['settings_portal_pembimbing'] = 1;
-    }
+    // Jangan auto-expand: jadwal→pkpps/jamaah, kesehatan→izin_*, rekap→payroll, santri_index→kartu.
 
     return $map;
 }
@@ -787,10 +948,11 @@ function migrate_inventaris_barang_permission(PDO $pdo): void
 function user_permission_preset_keys(string $presetId): array
 {
     return match ($presetId) {
-        'keuangan_semua' => user_permission_keuangan_keys(),
+        'keuangan_semua' => array_merge(['keuangan_sipna'], user_permission_keuangan_keys(), user_permission_keuangan_bos_keys()),
         'keuangan_operasional' => [
             'keuangan_laporan',
             'keuangan_transaksi',
+            'keuangan_sipna',
             'keuangan_potongan',
             'keuangan_cashless_scan',
             'keuangan_cashless_laporan',
@@ -807,8 +969,71 @@ function user_permission_preset_keys(string $presetId): array
             'akademik_ikhtibar',
             'pembimbing_dashboard',
             'pembimbing_jadwal',
+            'pembimbing',
+            'pembimbing_perizinan',
         ],
-        'jamaah_semua' => ['jadwal_jamaah'],
+        'jamaah_semua' => ['jadwal_jamaah', 'presensi_petugas_jamaah', 'munawib'],
+        'jabatan_admin_kartu_qr' => [
+            'dashboard',
+            'santri_index',
+            'santri_create',
+            'santri_import',
+            'santri_kartu_qr',
+        ],
+        'jabatan_koordinator_ketertiban' => [
+            'dashboard',
+            'presensi_scan',
+            'presensi_petugas_jamaah',
+            'presensi_perangkat',
+            'presensi_admin',
+            'jadwal',
+            'jadwal_jamaah',
+            'jadwal_import',
+            'munawib',
+            'perizinan',
+            'perizinan_permohonan',
+            'izin_koordinator_ketertiban',
+            'rekap',
+            'rekap_keaktifan_hari',
+            'rekap_keaktifan',
+            'rekap_telat',
+            'rekap_perizinan',
+            'rekap_munawib',
+            'santri_index',
+        ],
+        'jabatan_awan_ketertiban' => [
+            'dashboard',
+            'presensi_scan',
+            'perizinan_permohonan',
+            'izin_awan_ketertiban',
+            'rekap_keaktifan_hari',
+        ],
+        'jabatan_koordinator_kesehatan' => [
+            'dashboard',
+            'kesehatan',
+            'izin_koordinator_kesehatan',
+            'perizinan',
+            'perizinan_permohonan',
+            'santri_index',
+        ],
+        'jabatan_awan_kesehatan' => [
+            'dashboard',
+            'kesehatan',
+            'izin_awan_kesehatan',
+            'perizinan_permohonan',
+        ],
+        'jabatan_bendahara' => array_merge(
+            ['dashboard', 'keuangan_sipna', 'santri_index'],
+            user_permission_keuangan_keys(),
+            user_permission_keuangan_bos_keys()
+        ),
+        'jabatan_admin_operasional' => array_values(array_filter(
+            array_keys(user_permission_flat_options()),
+            static fn(string $k): bool => !in_array($k, [
+                'santri_kartu_qr',
+                'settings_admin',
+            ], true)
+        )),
         default => [],
     };
 }
@@ -942,12 +1167,18 @@ function user_permission_default_keys_for_role(string $role): array
     if ($role === 'petugas_koperasi') {
         return [];
     }
+    $excludeSensitive = [
+        'settings_admin',
+        'santri_kartu_qr',
+        'presensi_admin',
+        'presensi_perangkat',
+    ];
     if ($role === 'pengurus') {
         $keys = array_keys(user_permission_flat_options());
 
         return array_values(array_filter(
             $keys,
-            static fn(string $k): bool => !in_array($k, ['settings_admin', 'kesehatan', 'presensi_perangkat'], true)
+            static fn(string $k): bool => !in_array($k, array_merge($excludeSensitive, ['kesehatan']), true)
         ));
     }
     if ($role === 'admin') {
@@ -955,7 +1186,7 @@ function user_permission_default_keys_for_role(string $role): array
 
         return array_values(array_filter(
             $keys,
-            static fn(string $k): bool => !in_array($k, ['settings_admin'], true)
+            static fn(string $k): bool => !in_array($k, ['settings_admin', 'santri_kartu_qr'], true)
         ));
     }
 

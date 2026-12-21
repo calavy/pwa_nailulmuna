@@ -553,9 +553,27 @@ function user_can_access_permission_key(string $permissionKey): bool
     if (!function_exists('get_allowed_permission_key_map')) {
         return false;
     }
+    if (!function_exists('user_permission_requires_explicit_grant')) {
+        require_once __DIR__ . '/../helpers/user_permissions.php';
+    }
     $role = strtolower((string) ($_SESSION['user']['role'] ?? ''));
     if ($role === 'kiai' && $permissionKey === 'perizinan_permohonan') {
         return false;
+    }
+
+    // Key sensitif (mis. Kartu/QR Santri): hanya baris ACL eksplisit, bukan "akses penuh" admin.
+    if (user_permission_requires_explicit_grant($permissionKey)) {
+        if (!function_exists('table_exists') || !table_exists($pdo, 'user_access_permissions')) {
+            return false;
+        }
+        $st = $pdo->prepare('
+            SELECT 1 FROM user_access_permissions
+            WHERE user_id = :uid AND permission_key = :pk
+            LIMIT 1
+        ');
+        $st->execute(['uid' => $userId, 'pk' => $permissionKey]);
+
+        return (bool) $st->fetchColumn();
     }
 
     $allowed = get_allowed_permission_key_map($pdo);
@@ -564,4 +582,19 @@ function user_can_access_permission_key(string $permissionKey): bool
     }
 
     return isset($allowed[$permissionKey]);
+}
+
+/** Lihat/cetak/unduh Kartu & QR Santri — super admin atau ACL `santri_kartu_qr` eksplisit. */
+function user_can_santri_kartu_qr(): bool
+{
+    return user_can_access_permission_key('santri_kartu_qr');
+}
+
+function require_santri_kartu_qr(): void
+{
+    require_login();
+    if (!user_can_santri_kartu_qr()) {
+        set_flash('error', 'Akses Kartu / QR Santri terbatas. Minta admin super mencentang izin khusus.');
+        auth_redirect_access_denied();
+    }
 }
