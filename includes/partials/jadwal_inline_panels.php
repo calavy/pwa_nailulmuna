@@ -69,7 +69,7 @@ $showJadwal = $panelOpen === 'jadwal';
                     </select>
                 </div>
                 <?php if (!$jadwalPembimbingScope): ?>
-                <div class="col-md-6">
+                <div class="col-md-6" id="jadwal-field-pembimbing">
                     <label class="form-label">Pembimbing (opsional)</label>
                     <select class="form-select" name="pembimbing_id">
                         <option value="0">Belum ditentukan</option>
@@ -77,6 +77,18 @@ $showJadwal = $panelOpen === 'jadwal';
                             <option value="<?= (int) $p['id'] ?>"><?= htmlspecialchars((string) $p['nama_pembimbing']) ?></option>
                         <?php endforeach; ?>
                     </select>
+                </div>
+                <?php endif; ?>
+                <?php if (!empty($santriPembukaList) || !empty($jadwalPunyaPembuka)): ?>
+                <div class="col-md-6 d-none" id="jadwal-field-pembuka-santri">
+                    <label class="form-label">Imam / Petugas Scan (santri)</label>
+                    <select class="form-select" name="pembuka_santri_id">
+                        <option value="0">Belum ditentukan</option>
+                        <?php foreach (($santriPembukaList ?? []) as $sp): ?>
+                            <option value="<?= (int) $sp['id'] ?>"><?= htmlspecialchars(trim((string) ($sp['nama'] ?? '')) . ' · ' . (string) ($sp['nis'] ?? '')) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <div class="form-text">Hanya untuk Jama'ah — scan pertama membuka sesi + hadir.</div>
                 </div>
                 <?php endif; ?>
                 <?php if (!empty($petugasPresensiList) || !empty($jadwalPunyaPetugas)): ?>
@@ -162,12 +174,22 @@ $showJadwal = $panelOpen === 'jadwal';
     var kegiatanSelect = document.getElementById('jadwal-kegiatan-select');
     var extraHint = document.getElementById('jadwal-extra-hint');
     var tingkatanChips = document.querySelectorAll('#jadwal-panel-jadwal input[name="tingkatan[]"]');
+    var fieldPembimbing = document.getElementById('jadwal-field-pembimbing');
+    var fieldPembuka = document.getElementById('jadwal-field-pembuka-santri');
     function applyExtraTingkatan() {
         if (!kegiatanSelect) return;
         var opt = kegiatanSelect.options[kegiatanSelect.selectedIndex];
-        var isExtra = opt && opt.getAttribute('data-kategori') === 'EXTRA';
+        var kat = opt ? (opt.getAttribute('data-kategori') || 'TAALIM') : 'TAALIM';
+        var isExtra = kat === 'EXTRA';
+        var isJamaah = kat === 'JAMAAH';
         if (extraHint) {
             extraHint.classList.toggle('d-none', !isExtra);
+        }
+        if (fieldPembimbing) {
+            fieldPembimbing.classList.toggle('d-none', isJamaah);
+        }
+        if (fieldPembuka) {
+            fieldPembuka.classList.toggle('d-none', !isJamaah);
         }
         tingkatanChips.forEach(function (cb) {
             var isSemua = cb.value === 'Semua Tingkatan';

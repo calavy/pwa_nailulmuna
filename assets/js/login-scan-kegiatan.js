@@ -251,6 +251,30 @@
         markInflight(code);
         pendingQrCode = code;
 
+        var finish = function () {
+            clearInflight(code);
+        };
+
+        // QR undangan perangkat → redeem whitelist, jangan kirim sebagai absensi.
+        if (window.PresensiScanDevice && typeof PresensiScanDevice.parseInviteCode === 'function'
+            && PresensiScanDevice.parseInviteCode(code)) {
+            if (!navigator.onLine) {
+                showFeedback('warning', 'Daftar perangkat membutuhkan koneksi internet.');
+                holdCardUntilGone(code);
+                finish();
+                return Promise.resolve();
+            }
+            showFeedback('info', 'Undangan perangkat terbaca, mendaftarkan HP…');
+            PresensiScanDevice.tryRedeemInvite(code).then(function (res) {
+                if (!res || !res.handled) {
+                    return;
+                }
+                showFeedback(res.ok ? 'success' : 'warning', res.message || '');
+                holdCardUntilGone(code);
+            }).finally(finish);
+            return Promise.resolve();
+        }
+
         var work;
         if (!navigator.onLine) {
             work = submitOffline(code);
@@ -262,9 +286,7 @@
             }, code);
         }
 
-        work.finally(function () {
-            clearInflight(code);
-        });
+        work.finally(finish);
         return Promise.resolve();
     }
 

@@ -72,6 +72,7 @@ $loginScanDest = ($loginScanDest ?? '') === 'setoran' ? 'setoran' : '';
 
     <input type="hidden" id="login-scan-login-dest" value="<?= htmlspecialchars($loginScanDest) ?>">
     <input type="hidden" id="login-scan-smart-url" value="<?= htmlspecialchars(app_href('/api/scan/smart.php')) ?>">
+    <input type="hidden" id="presensi-scan-device-redeem-url" value="<?= htmlspecialchars(app_href('/api/presensi/daftar_perangkat_redeem.php')) ?>">
 
     <div id="login-scan-munawib-pick" class="login-scan-munawib-pick d-none" role="region" aria-label="Pilih jadwal munawib">
         <p class="login-scan-munawib-pick__title small fw-semibold mb-2" id="login-scan-munawib-title"></p>

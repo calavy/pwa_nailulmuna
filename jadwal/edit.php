@@ -79,6 +79,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         $petugasUserId = $cekPetugas['id'];
     }
+    require_once __DIR__ . '/../helpers/sesi_presensi.php';
+    ensure_jadwal_pembuka_santri_column($pdo);
+    $simpanPembukaSantri = false;
+    $pembukaSantriId = null;
+    $katEdit = strtoupper(kegiatan_kategori_fetch($pdo, $kegiatanId));
+    if (column_exists($pdo, 'jadwal_kegiatan', 'pembuka_santri_id') && $katEdit === 'JAMAAH') {
+        $simpanPembukaSantri = true;
+        $cekPembuka = sesi_presensi_pembuka_santri_id_sah($pdo, (int) ($_POST['pembuka_santri_id'] ?? 0));
+        if (!$cekPembuka['ok']) {
+            set_flash('error', (string) ($cekPembuka['pesan'] ?? 'Santri pembuka tidak valid.'));
+            header('Location: ' . app_rewrite_internal_url('/jadwal/edit.php?id=' . $id));
+            exit;
+        }
+        $pembukaSantriId = $cekPembuka['id'];
+    }
 
     $result = jadwal_simpan_perubahan_massal(
         $pdo,
@@ -93,7 +108,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $hariDipilih,
         $auditUserId,
         $simpanPetugas,
-        $petugasUserId
+        $petugasUserId,
+        $simpanPembukaSantri,
+        $pembukaSantriId
     );
     set_flash($result['ok'] ? 'success' : 'error', (string) ($result['message'] ?? ''));
     header('Location: ' . app_href($result['ok'] ? '/jadwal/index.php' : '/jadwal/edit.php?id=' . $id));
@@ -111,6 +128,18 @@ $petugasPresensiList = [];
 if (column_exists($pdo, 'jadwal_kegiatan', 'petugas_user_id')) {
     require_once __DIR__ . '/../helpers/sesi_presensi.php';
     $petugasPresensiList = sesi_presensi_daftar_petugas($pdo);
+}
+require_once __DIR__ . '/../helpers/sesi_presensi.php';
+ensure_jadwal_pembuka_santri_column($pdo);
+$santriPembukaList = [];
+if (column_exists($pdo, 'jadwal_kegiatan', 'pembuka_santri_id') && table_exists($pdo, 'santri')) {
+    $santriPembukaList = $pdo->query('
+        SELECT id, COALESCE(nama_santri, nama) AS nama, nis
+        FROM santri
+        WHERE COALESCE(is_aktif, 1) = 1 AND UPPER(COALESCE(status_santri, "AKTIF")) = "AKTIF"
+        ORDER BY nama ASC
+        LIMIT 500
+    ')->fetchAll(PDO::FETCH_ASSOC) ?: [];
 }
 $kegiatanList = $pdo->query('SELECT id, nama_kegiatan, COALESCE(kategori_kegiatan, "TAALIM") AS kategori_kegiatan FROM kegiatan ORDER BY nama_kegiatan ASC')->fetchAll();
 $hari = [0 => 'Setiap Hari', 1 => 'Senin', 2 => 'Selasa', 3 => 'Rabu', 4 => 'Kamis', 5 => 'Jumat', 6 => 'Sabtu', 7 => 'Minggu'];
@@ -232,6 +261,24 @@ require_once __DIR__ . '/../includes/header.php';
                     <a href="<?= htmlspecialchars(app_href('/jadwal/index.php?tab=jamaah_munawib')) ?>">Munawib Jama'ah</a>, bukan per slot kegiatan.
                 </div>
             </div>
+            <?php if (column_exists($pdo, 'jadwal_kegiatan', 'pembuka_santri_id')): ?>
+            <div class="col-md-6">
+                <label class="form-label">Imam / Petugas Scan (santri pembuka)</label>
+                <select name="pembuka_santri_id" class="form-select">
+                    <option value="0">Belum ditentukan</option>
+                    <?php foreach ($santriPembukaList as $sp): ?>
+                        <option value="<?= (int) $sp['id'] ?>" <?= (int) ($jadwal['pembuka_santri_id'] ?? 0) === (int) $sp['id'] ? 'selected' : '' ?>>
+                            <?= htmlspecialchars(trim((string) ($sp['nama'] ?? '')) . ' · ' . (string) ($sp['nis'] ?? '')) ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+                <div class="form-text">
+                    Imam, Petugas 1, dan Petugas 2 diatur lengkap di
+                    <a href="<?= htmlspecialchars(app_href('/presensi/petugas.php')) ?>">Petugas &amp; Perangkat</a>
+                    (scan pertama membuka sesi).
+                </div>
+            </div>
+            <?php endif; ?>
             <?php else: ?>
             <div class="col-md-6">
                 <label class="form-label">Pembimbing (opsional)</label>

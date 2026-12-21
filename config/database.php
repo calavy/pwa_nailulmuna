@@ -211,10 +211,37 @@ function table_exists(PDO $pdo, string $tableName): bool
     return isset($tables[strtolower($tableName)]);
 }
 
-/** Kolom per tabel — di-cache per request. */
-function pondok_schema_columns(PDO $pdo, string $tableName): array
+/**
+ * Cache kolom per request (shared dengan forget).
+ *
+ * @return array<string, array<string, bool>>
+ */
+function &pondok_schema_columns_cache_store(): array
 {
     static $cacheByPdoTable = [];
+
+    return $cacheByPdoTable;
+}
+
+/** Hapus cache kolom setelah ALTER TABLE agar column_exists akurat. */
+function pondok_schema_columns_forget(PDO $pdo, string $tableName = ''): void
+{
+    $cache = &pondok_schema_columns_cache_store();
+    if ($tableName === '') {
+        $cache = [];
+
+        return;
+    }
+    $pdoKey = spl_object_id($pdo) . ':' . strtolower($tableName);
+    unset($cache[$pdoKey]);
+}
+
+/**
+ * @return array<string, bool>
+ */
+function pondok_schema_columns(PDO $pdo, string $tableName): array
+{
+    $cacheByPdoTable = &pondok_schema_columns_cache_store();
     $tableKey = strtolower($tableName);
     $pdoKey = spl_object_id($pdo) . ':' . $tableKey;
     if (isset($cacheByPdoTable[$pdoKey])) {

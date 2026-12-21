@@ -223,6 +223,7 @@ if ($filterPembimbingId > 0) {
                     <li><hr class="dropdown-divider"></li>
                     <li><a class="dropdown-item" href="<?= htmlspecialchars(app_href('/jadwal/index.php' . $jadwalTabQs('jamaah'))) ?>"><i class="fa-solid fa-mosque me-2 text-muted"></i>Atur waktu Jama'ah</a></li>
                     <li><a class="dropdown-item" href="<?= htmlspecialchars(app_href('/jadwal/index.php' . $jadwalTabQs('jamaah_munawib'))) ?>"><i class="fa-solid fa-user-check me-2 text-muted"></i>Munawib Jama'ah</a></li>
+                    <li><a class="dropdown-item" href="<?= htmlspecialchars(app_href('/presensi/petugas.php')) ?>"><i class="fa-solid fa-users-gear me-2 text-muted"></i>Petugas &amp; Perangkat</a></li>
                     <li><a class="dropdown-item" href="<?= htmlspecialchars(app_href('/jadwal/kegiatan.php')) ?>"><i class="fa-solid fa-bookmark me-2 text-muted"></i>Kegiatan Ta'lim / Jama'ah</a></li>
                     <li><hr class="dropdown-divider"></li>
                     <?php if (($jadwalDensity ?? 'comfort') === 'full'): ?>

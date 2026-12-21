@@ -1318,7 +1318,9 @@ function jadwal_simpan_perubahan_massal(
     array $hariDipilih,
     int $auditUserId,
     bool $simpanPetugas = false,
-    ?int $petugasUserId = null
+    ?int $petugasUserId = null,
+    bool $simpanPembukaSantri = false,
+    ?int $pembukaSantriId = null
 ): array {
     if ($anchorId <= 0 || $kegiatanId <= 0) {
         return ['ok' => false, 'message' => 'Data jadwal tidak valid.', 'updated' => 0, 'created' => 0, 'deleted' => 0];
@@ -1389,19 +1391,29 @@ function jadwal_simpan_perubahan_massal(
     $beforeAudit = jadwal_kegiatan_audit_fetch($pdo, $anchorId);
 
     $simpanPetugas = $simpanPetugas && column_exists($pdo, 'jadwal_kegiatan', 'petugas_user_id');
+    if ($simpanPembukaSantri) {
+        if (!function_exists('ensure_jadwal_pembuka_santri_column')) {
+            require_once __DIR__ . '/sesi_presensi.php';
+        }
+        ensure_jadwal_pembuka_santri_column($pdo);
+        $simpanPembukaSantri = column_exists($pdo, 'jadwal_kegiatan', 'pembuka_santri_id');
+    }
     $sqlPetugasUpd = $simpanPetugas ? ', petugas_user_id = :petugas_user_id' : '';
     $sqlPetugasCol = $simpanPetugas ? ', petugas_user_id' : '';
     $sqlPetugasVal = $simpanPetugas ? ', :petugas_user_id' : '';
+    $sqlPembukaUpd = $simpanPembukaSantri ? ', pembuka_santri_id = :pembuka_santri_id' : '';
+    $sqlPembukaCol = $simpanPembukaSantri ? ', pembuka_santri_id' : '';
+    $sqlPembukaVal = $simpanPembukaSantri ? ', :pembuka_santri_id' : '';
     $upd = $pdo->prepare('
         UPDATE jadwal_kegiatan
         SET kegiatan_id = :kegiatan_id, tingkatan = :tingkatan, hari_ke = :hari_ke,
             jam_mulai = :jam_mulai, jam_selesai = :jam_selesai,
-            pembimbing_id = :pembimbing_id, tempat = :tempat' . $sqlPetugasUpd . '
+            pembimbing_id = :pembimbing_id, tempat = :tempat' . $sqlPetugasUpd . $sqlPembukaUpd . '
         WHERE id = :id
     ');
     $ins = $pdo->prepare('
-        INSERT INTO jadwal_kegiatan (kegiatan_id, tingkatan, hari_ke, jam_mulai, jam_selesai, pembimbing_id, tempat' . $sqlPetugasCol . ')
-        VALUES (:kegiatan_id, :tingkatan, :hari_ke, :jam_mulai, :jam_selesai, :pembimbing_id, :tempat' . $sqlPetugasVal . ')
+        INSERT INTO jadwal_kegiatan (kegiatan_id, tingkatan, hari_ke, jam_mulai, jam_selesai, pembimbing_id, tempat' . $sqlPetugasCol . $sqlPembukaCol . ')
+        VALUES (:kegiatan_id, :tingkatan, :hari_ke, :jam_mulai, :jam_selesai, :pembimbing_id, :tempat' . $sqlPetugasVal . $sqlPembukaVal . ')
     ');
 
     $updated = 0;
@@ -1422,6 +1434,9 @@ function jadwal_simpan_perubahan_massal(
         ];
         if ($simpanPetugas) {
             $payload['petugas_user_id'] = $petugasUserId;
+        }
+        if ($simpanPembukaSantri) {
+            $payload['pembuka_santri_id'] = $pembukaSantriId;
         }
         if (isset($existingByKey[$key])) {
             $upd->execute($payload + ['id' => $existingByKey[$key]]);

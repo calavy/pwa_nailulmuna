@@ -149,6 +149,20 @@ function jadwal_handle_tambah_jadwal(PDO $pdo, int $auditUserId, bool $jadwalPem
         }
         $petugasUserId = $cekPetugas['id'];
     }
+    require_once __DIR__ . '/sesi_presensi.php';
+    ensure_jadwal_pembuka_santri_column($pdo);
+    $simpanPembuka = column_exists($pdo, 'jadwal_kegiatan', 'pembuka_santri_id');
+    $pembukaSantriId = null;
+    $katTambah = strtoupper((string) kegiatan_kategori_fetch($pdo, $kegiatanId));
+    if ($simpanPembuka && $katTambah === 'JAMAAH') {
+        $cekPembuka = sesi_presensi_pembuka_santri_id_sah($pdo, (int) ($_POST['pembuka_santri_id'] ?? 0));
+        if (!$cekPembuka['ok']) {
+            set_flash('error', (string) ($cekPembuka['pesan'] ?? 'Santri pembuka tidak valid.'));
+            header('Location: ' . app_href('/jadwal/index.php?panel=jadwal'));
+            exit;
+        }
+        $pembukaSantriId = $cekPembuka['id'];
+    }
     if ($jadwalPembimbingScope) {
         if ($pembimbingScopeId <= 0) {
             set_flash('error', 'Akun login belum terhubung ke data pembimbing.');
@@ -177,15 +191,17 @@ function jadwal_handle_tambah_jadwal(PDO $pdo, int $auditUserId, bool $jadwalPem
 
     $sqlPetugasCol = $simpanPetugas ? ', petugas_user_id' : '';
     $sqlPetugasVal = $simpanPetugas ? ', :petugas_user_id' : '';
+    $sqlPembukaCol = ($simpanPembuka && $katTambah === 'JAMAAH') ? ', pembuka_santri_id' : '';
+    $sqlPembukaVal = ($simpanPembuka && $katTambah === 'JAMAAH') ? ', :pembuka_santri_id' : '';
     $insert = $pdo->prepare('
-        INSERT INTO jadwal_kegiatan (kegiatan_id, tingkatan, hari_ke, jam_mulai, jam_selesai, pembimbing_id, tempat' . $sqlPetugasCol . ')
-        VALUES (:kegiatan_id, :tingkatan, :hari_ke, :jam_mulai, :jam_selesai, :pembimbing_id, :tempat' . $sqlPetugasVal . ')
+        INSERT INTO jadwal_kegiatan (kegiatan_id, tingkatan, hari_ke, jam_mulai, jam_selesai, pembimbing_id, tempat' . $sqlPetugasCol . $sqlPembukaCol . ')
+        VALUES (:kegiatan_id, :tingkatan, :hari_ke, :jam_mulai, :jam_selesai, :pembimbing_id, :tempat' . $sqlPetugasVal . $sqlPembukaVal . ')
     ');
     $created = 0;
     $createdIds = [];
     foreach ($tingkatanDipilih as $tingkatan) {
         foreach ($hariDipilih as $hariKe) {
-            $insert->execute([
+            $payloadIns = [
                 'kegiatan_id' => $kegiatanId,
                 'tingkatan' => $tingkatan,
                 'hari_ke' => $hariKe,
@@ -193,7 +209,14 @@ function jadwal_handle_tambah_jadwal(PDO $pdo, int $auditUserId, bool $jadwalPem
                 'jam_selesai' => $jamSelesai,
                 'pembimbing_id' => $pembimbingIdPost,
                 'tempat' => $tempatJadwal,
-            ] + ($simpanPetugas ? ['petugas_user_id' => $petugasUserId] : []));
+            ];
+            if ($simpanPetugas) {
+                $payloadIns['petugas_user_id'] = $petugasUserId;
+            }
+            if ($simpanPembuka && $katTambah === 'JAMAAH') {
+                $payloadIns['pembuka_santri_id'] = $pembukaSantriId;
+            }
+            $insert->execute($payloadIns);
             $newId = (int) $pdo->lastInsertId();
             if ($newId > 0) {
                 $createdIds[] = $newId;

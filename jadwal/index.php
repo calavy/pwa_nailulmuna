@@ -197,6 +197,54 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'atur_
     exit;
 }
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'atur_pembuka_jadwal') {
+    require_once __DIR__ . '/../helpers/sesi_presensi.php';
+    ensure_jadwal_pembuka_santri_column($pdo);
+    if (!column_exists($pdo, 'jadwal_kegiatan', 'pembuka_santri_id')) {
+        set_flash('error', 'Kolom santri pembuka belum tersedia.');
+        header('Location: ' . app_href('/jadwal/index.php?tab=daftar&view_kat=jamaah'));
+        exit;
+    }
+    $cekPembuka = sesi_presensi_pembuka_santri_id_sah($pdo, (int) ($_POST['pembuka_santri_id'] ?? 0));
+    if (!$cekPembuka['ok']) {
+        set_flash('error', (string) ($cekPembuka['pesan'] ?? 'Santri pembuka tidak valid.'));
+        header('Location: ' . app_href('/jadwal/index.php?tab=daftar&view_kat=jamaah'));
+        exit;
+    }
+    $rawIds = $_POST['ids'] ?? [];
+    if (!is_array($rawIds)) {
+        $rawIds = [];
+    }
+    $ids = [];
+    foreach ($rawIds as $raw) {
+        $sid = (int) $raw;
+        if ($sid > 0) {
+            $ids[$sid] = $sid;
+        }
+    }
+    $ids = array_values($ids);
+    if ($ids === []) {
+        set_flash('error', 'Slot jadwal tidak ditemukan.');
+        header('Location: ' . app_href('/jadwal/index.php?tab=daftar&view_kat=jamaah'));
+        exit;
+    }
+    $berubah = 0;
+    $stmtPembuka = $pdo->prepare('UPDATE jadwal_kegiatan SET pembuka_santri_id = :pembuka WHERE id = :id');
+    foreach ($ids as $sid) {
+        if ($jadwalPembimbingScope && !jadwal_slot_owned_by_pembimbing($pdo, $sid, $pembimbingScopeId)) {
+            continue;
+        }
+        $stmtPembuka->execute([
+            'pembuka' => $cekPembuka['id'],
+            'id' => $sid,
+        ]);
+        $berubah++;
+    }
+    set_flash($berubah > 0 ? 'success' : 'error', $berubah > 0 ? 'Santri pembuka Jama\'ah disimpan.' : 'Tidak ada slot yang diubah.');
+    header('Location: ' . app_href('/jadwal/index.php?tab=daftar&view_kat=jamaah'));
+    exit;
+}
+
 if (isset($_GET['grup'])) {
     $g = strtolower(trim((string) $_GET['grup']));
     if (in_array($g, ['kegiatan', 'tingkatan', 'pembimbing'], true)) {
@@ -239,11 +287,28 @@ if ($jadwalPunyaPetugas) {
     require_once __DIR__ . '/../helpers/sesi_presensi.php';
     $petugasPresensiList = sesi_presensi_daftar_petugas($pdo);
 }
+require_once __DIR__ . '/../helpers/sesi_presensi.php';
+ensure_jadwal_pembuka_santri_column($pdo);
+$jadwalPunyaPembuka = column_exists($pdo, 'jadwal_kegiatan', 'pembuka_santri_id');
+$santriPembukaList = [];
+if ($jadwalPunyaPembuka && table_exists($pdo, 'santri')) {
+    $santriPembukaList = $pdo->query('
+        SELECT id, COALESCE(nama_santri, nama) AS nama, nis
+        FROM santri
+        WHERE COALESCE(is_aktif, 1) = 1 AND UPPER(COALESCE(status_santri, "AKTIF")) = "AKTIF"
+        ORDER BY nama ASC
+        LIMIT 500
+    ')->fetchAll(PDO::FETCH_ASSOC) ?: [];
+}
 $sqlPetugas = $jadwalPunyaPetugas
     ? ', j.petugas_user_id, COALESCE(u.nama, "") AS petugas_nama'
     : '';
 $sqlPetugasJoin = $jadwalPunyaPetugas ? ' LEFT JOIN users u ON u.id = j.petugas_user_id' : '';
-$jadwalListSql = "SELECT j.id, j.kegiatan_id, j.pembimbing_id, j.tingkatan, j.hari_ke, j.jam_mulai, j.jam_selesai, j.tempat, k.nama_kegiatan, COALESCE(k.kategori_kegiatan, 'TAALIM') AS kategori_kegiatan, COALESCE(p.nama_pembimbing, '-') AS nama_pembimbing{$sqlPetugas} FROM jadwal_kegiatan j INNER JOIN kegiatan k ON k.id = j.kegiatan_id LEFT JOIN pembimbing p ON p.id = j.pembimbing_id{$sqlPetugasJoin}";
+$sqlPembuka = $jadwalPunyaPembuka
+    ? ', j.pembuka_santri_id, COALESCE(sp.nama_santri, sp.nama, "") AS pembuka_santri_nama'
+    : '';
+$sqlPembukaJoin = $jadwalPunyaPembuka ? ' LEFT JOIN santri sp ON sp.id = j.pembuka_santri_id' : '';
+$jadwalListSql = "SELECT j.id, j.kegiatan_id, j.pembimbing_id, j.tingkatan, j.hari_ke, j.jam_mulai, j.jam_selesai, j.tempat, k.nama_kegiatan, COALESCE(k.kategori_kegiatan, 'TAALIM') AS kategori_kegiatan, COALESCE(p.nama_pembimbing, '-') AS nama_pembimbing{$sqlPetugas}{$sqlPembuka} FROM jadwal_kegiatan j INNER JOIN kegiatan k ON k.id = j.kegiatan_id LEFT JOIN pembimbing p ON p.id = j.pembimbing_id{$sqlPetugasJoin}{$sqlPembukaJoin}";
 if ($jadwalPembimbingScope && $pembimbingScopeId > 0) {
     $stJadwal = $pdo->prepare($jadwalListSql . ' WHERE j.pembimbing_id = :pb ORDER BY k.nama_kegiatan ASC, j.hari_ke ASC, j.jam_mulai ASC, j.tingkatan ASC');
     $stJadwal->execute(['pb' => $pembimbingScopeId]);
@@ -271,6 +336,10 @@ unset($jadwalRow);
 $activeTab = strtolower(trim((string) ($_GET['tab'] ?? 'minggu')));
 if ($activeTab === 'jamaah_pembimbing') {
     $activeTab = 'jamaah_munawib';
+}
+if ($activeTab === 'petugas_jamaah' || $activeTab === 'petugas') {
+    header('Location: ' . app_href('/presensi/petugas.php'));
+    exit;
 }
 if (!in_array($activeTab, ['minggu', 'daftar', 'tabel', 'jamaah', 'jamaah_munawib'], true)) {
     $activeTab = 'minggu';

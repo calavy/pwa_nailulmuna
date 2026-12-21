@@ -818,6 +818,7 @@ function pondok_settings_defaults(): array
         'keaktifan_alpa_jika_tanpa_scan' => '0',
         'keaktifan_tanpa_scan_dihitung_hadir' => '0',
         'presensi_scan_perangkat_wajib' => '0',
+        'keuangan_sipna_tahap1' => '0',
         'keaktifan_telat_dihitung_hadir' => '0',
         'penilaian_bobot_alpa' => '4',
         'penilaian_bobot_izin' => '2',
@@ -827,7 +828,7 @@ function pondok_settings_defaults(): array
         'izin_perpanjangan_max_hari' => '7',
         'izin_perpanjangan_jenis' => 'SAKIT,KELUAR',
         'izin_alpa_batas_enabled' => '1',
-        'izin_alpa_keluar_max' => '3',
+        'izin_alpa_keluar_max' => '12',
         'izin_alpa_keluar_hari' => '4',
         'izin_alpa_pulang_max' => '3',
         'izin_alpa_pulang_hari' => '4',
@@ -1631,8 +1632,16 @@ function activity_for_tingkatan(PDO $pdo, string $tingkatan, string $date, strin
         : '';
 
     $day = date('N', strtotime($date));
+    if (!function_exists('ensure_jadwal_pembuka_santri_column')) {
+        require_once __DIR__ . '/sesi_presensi.php';
+    }
+    ensure_jadwal_pembuka_santri_column($pdo);
+    $colPembuka = column_exists($pdo, 'jadwal_kegiatan', 'pembuka_santri_id')
+        ? ', j.pembuka_santri_id'
+        : ', NULL AS pembuka_santri_id';
     $statement = $pdo->prepare('
-        SELECT k.id, k.nama_kegiatan, COALESCE(k.kategori_kegiatan, "TAALIM") AS kategori_kegiatan, j.id AS jadwal_kegiatan_id, j.jam_mulai, j.jam_selesai, j.tempat
+        SELECT k.id, k.nama_kegiatan, COALESCE(k.kategori_kegiatan, "TAALIM") AS kategori_kegiatan,
+               j.id AS jadwal_kegiatan_id, j.jam_mulai, j.jam_selesai, j.tempat' . $colPembuka . '
         FROM jadwal_kegiatan j
         INNER JOIN kegiatan k ON k.id = j.kegiatan_id
         WHERE (j.tingkatan = :tingkatan OR j.tingkatan = "Semua Tingkatan")
@@ -2289,12 +2298,16 @@ function sync_points_from_presensi(PDO $pdo, int $createdBy): int
     $affectedSantri = [];
     if ($pointAlpa > 0) {
         require_once __DIR__ . '/presensi_jadwal.php';
+        if (!function_exists('presensi_sql_kondisi_alpa_sah')) {
+            require_once __DIR__ . '/sesi_presensi.php';
+        }
+        $alpaSahPoin = presensi_sql_kondisi_alpa_sah($pdo, 'p');
         $alpaRows = $pdo->query('
             SELECT p.id, p.santri_id, p.tanggal_presensi, p.kegiatan_id, s.tingkatan
             FROM presensi p
             INNER JOIN santri s ON s.id = p.santri_id
             LEFT JOIN point_ledger pl ON pl.sumber_data = "PRESENSI_ALPA_AUTO" AND pl.reference_presensi_id = p.id
-            WHERE p.status_presensi = "ALPA"
+            WHERE (' . $alpaSahPoin . ')
               AND pl.id IS NULL
               ' . $mulaiSql . '
         ')->fetchAll();

@@ -116,12 +116,16 @@ if ($show) {
     if ($chartLabelsYm !== []) {
         $rangeStart = $chartLabelsYm[0] . '-01';
         $rangeEnd = date('Y-m-t', strtotime(end($chartLabelsYm) . '-01'));
+        if (!function_exists('presensi_sql_kondisi_alpa_sah')) {
+            require_once __DIR__ . '/../helpers/sesi_presensi.php';
+        }
+        $alpaSahChart = presensi_sql_kondisi_alpa_sah($pdo, 'p');
         $sqlChart = '
             SELECT DATE_FORMAT(p.tanggal_presensi, "%Y-%m") AS ym,
                 SUM(CASE WHEN p.status_presensi = "HADIR" THEN 1 ELSE 0 END) AS hadir,
                 SUM(CASE WHEN p.status_presensi = "IZIN" THEN 1 ELSE 0 END) AS izin,
                 SUM(CASE WHEN p.status_presensi = "SAKIT" THEN 1 ELSE 0 END) AS sakit,
-                SUM(CASE WHEN p.status_presensi = "ALPA" THEN 1 ELSE 0 END) AS alpa,
+                SUM(CASE WHEN (' . $alpaSahChart . ') THEN 1 ELSE 0 END) AS alpa,
                 SUM(CASE WHEN p.catatan IS NOT NULL AND LOWER(p.catatan) LIKE "%terlambat%" THEN 1 ELSE 0 END) AS telat
             FROM presensi p
             INNER JOIN santri s ON s.id = p.santri_id
