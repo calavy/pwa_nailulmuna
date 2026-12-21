@@ -550,7 +550,8 @@ function jadwal_aktif_for_pembimbing(PDO $pdo, int $pembimbingId, string $date, 
 
     if (table_exists($pdo, 'jadwal_kegiatan')) {
         $st = $pdo->prepare('
-            SELECT j.kegiatan_id, k.nama_kegiatan, COALESCE(k.kategori_kegiatan, "TAALIM") AS kategori_kegiatan, j.tempat, "kajian" AS sumber
+            SELECT j.id AS jadwal_kegiatan_id, j.kegiatan_id, k.nama_kegiatan,
+                   COALESCE(k.kategori_kegiatan, "TAALIM") AS kategori_kegiatan, j.tempat, "kajian" AS sumber
             FROM jadwal_kegiatan j
             INNER JOIN kegiatan k ON k.id = j.kegiatan_id
             WHERE j.pembimbing_id = :pembimbing_id
@@ -576,7 +577,8 @@ function jadwal_aktif_for_pembimbing(PDO $pdo, int $pembimbingId, string $date, 
     if (table_exists($pdo, 'pkpps_jadwal')) {
         pkpps_ensure_schema($pdo);
         $stP = $pdo->prepare('
-            SELECT j.kegiatan_id, k.nama_kegiatan, COALESCE(k.kategori_kegiatan, "TAALIM") AS kategori_kegiatan, j.tempat, "pkpps" AS sumber
+            SELECT j.id AS jadwal_kegiatan_id, j.kegiatan_id, k.nama_kegiatan,
+                   COALESCE(k.kategori_kegiatan, "TAALIM") AS kategori_kegiatan, j.tempat, "pkpps" AS sumber
             FROM pkpps_jadwal j
             INNER JOIN kegiatan k ON k.id = j.kegiatan_id
             WHERE j.pembimbing_id = :pembimbing_id
@@ -709,6 +711,10 @@ function pkpps_rekap_keaktivan_santri_tahun(PDO $pdo, int $tahun, bool $useCache
         $pkppsPresensiSql = '(' . $byKegiatan . ')';
     }
 
+    if (!function_exists('presensi_sql_kondisi_alpa_sah')) {
+        require_once __DIR__ . '/sesi_presensi.php';
+    }
+    $alpaSah = presensi_sql_kondisi_alpa_sah($pdo, 'p');
     $st = $pdo->prepare('
         SELECT
             s.id AS santri_id,
@@ -718,7 +724,7 @@ function pkpps_rekap_keaktivan_santri_tahun(PDO $pdo, int $tahun, bool $useCache
             COALESCE(SUM(CASE WHEN p.status_presensi = "HADIR" THEN 1 ELSE 0 END), 0) AS hadir,
             COALESCE(SUM(CASE WHEN p.status_presensi = "IZIN" THEN 1 ELSE 0 END), 0) AS izin,
             COALESCE(SUM(CASE WHEN p.status_presensi = "SAKIT" THEN 1 ELSE 0 END), 0) AS sakit,
-            COALESCE(SUM(CASE WHEN p.status_presensi = "ALPA" THEN 1 ELSE 0 END), 0) AS alpa,
+            COALESCE(SUM(CASE WHEN p.id IS NOT NULL AND (' . $alpaSah . ') THEN 1 ELSE 0 END), 0) AS alpa,
             COALESCE(COUNT(p.id), 0) AS total
         FROM pkpps_santri ps
         INNER JOIN santri s ON s.id = ps.santri_id AND ' . $aktifSql . '
@@ -802,6 +808,10 @@ function pkpps_dashboard_keaktivan_minggu(PDO $pdo, ?string $sampai = null, bool
 
     if (table_exists($pdo, 'pkpps_santri') && table_exists($pdo, 'presensi') && table_exists($pdo, 'pkpps_tingkatan')) {
         $aktifSql = santri_sql_aktif_only('s');
+        if (!function_exists('presensi_sql_kondisi_alpa_sah')) {
+            require_once __DIR__ . '/sesi_presensi.php';
+        }
+        $alpaSahTk = presensi_sql_kondisi_alpa_sah($pdo, 'p');
         $st = $pdo->prepare('
             SELECT
                 t.nama_tingkatan,
@@ -809,7 +819,7 @@ function pkpps_dashboard_keaktivan_minggu(PDO $pdo, ?string $sampai = null, bool
                 COALESCE(SUM(CASE WHEN p.status_presensi = "HADIR" THEN 1 ELSE 0 END), 0) AS hadir,
                 COALESCE(SUM(CASE WHEN p.status_presensi = "IZIN" THEN 1 ELSE 0 END), 0) AS izin,
                 COALESCE(SUM(CASE WHEN p.status_presensi = "SAKIT" THEN 1 ELSE 0 END), 0) AS sakit,
-                COALESCE(SUM(CASE WHEN p.status_presensi = "ALPA" THEN 1 ELSE 0 END), 0) AS alpa,
+                COALESCE(SUM(CASE WHEN p.id IS NOT NULL AND (' . $alpaSahTk . ') THEN 1 ELSE 0 END), 0) AS alpa,
                 COALESCE(COUNT(p.id), 0) AS total
             FROM pkpps_santri ps
             INNER JOIN santri s ON s.id = ps.santri_id AND ' . $aktifSql . '
@@ -836,13 +846,14 @@ function pkpps_dashboard_keaktivan_minggu(PDO $pdo, ?string $sampai = null, bool
             }
         }
 
+        $alpaSahHari = presensi_sql_kondisi_alpa_sah($pdo, 'p');
         $stHari = $pdo->prepare('
             SELECT
                 p.tanggal_presensi AS tanggal,
                 COALESCE(SUM(CASE WHEN p.status_presensi = "HADIR" THEN 1 ELSE 0 END), 0) AS hadir,
                 COALESCE(SUM(CASE WHEN p.status_presensi = "IZIN" THEN 1 ELSE 0 END), 0) AS izin,
                 COALESCE(SUM(CASE WHEN p.status_presensi = "SAKIT" THEN 1 ELSE 0 END), 0) AS sakit,
-                COALESCE(SUM(CASE WHEN p.status_presensi = "ALPA" THEN 1 ELSE 0 END), 0) AS alpa,
+                COALESCE(SUM(CASE WHEN (' . $alpaSahHari . ') THEN 1 ELSE 0 END), 0) AS alpa,
                 COALESCE(COUNT(p.id), 0) AS total
             FROM presensi p
             INNER JOIN pkpps_santri ps ON ps.santri_id = p.santri_id AND ps.is_aktif = 1

@@ -11,11 +11,14 @@ require_once __DIR__ . '/rekap_keaktifan_hari.php';
 
 /**
  * Terapkan status efektif memakai jam_selesai jadwal PKPPS (tanpa peta jadwal kajian global).
+ * Saat saklar jendela presensi hidup ($jendelaWajib), baris tanpa catatan presensi menjadi
+ * 'tidak tercatat', bukan ALPA berdasarkan jam. Jadwal PKPPS tidak punya baris sesi_presensi,
+ * jadi hanya saklar yang dipakai. Baris ALPA yang memang tersimpan tetap ALPA.
  *
  * @param list<array<string, mixed>> $rows
  * @return list<array<string, mixed>>
  */
-function rekap_pkpps_keaktifan_apply_status_efektif(array $rows, string $tanggal, ?string $asOfDatetime = null): array
+function rekap_pkpps_keaktifan_apply_status_efektif(array $rows, string $tanggal, ?string $asOfDatetime = null, bool $jendelaWajib = false): array
 {
     if ($rows === []) {
         return [];
@@ -23,6 +26,10 @@ function rekap_pkpps_keaktifan_apply_status_efektif(array $rows, string $tanggal
     foreach ($rows as &$row) {
         $jamSelesai = trim((string) ($row['jam_selesai'] ?? ''));
         $raw = (string) ($row['status_hari_ini'] ?? '');
+        if ($jendelaWajib && !in_array(strtoupper(trim($raw)), ['HADIR', 'IZIN', 'SAKIT', 'ALPA'], true)) {
+            $row['status_hari_ini'] = 'tidak tercatat';
+            continue;
+        }
         $row['status_hari_ini'] = presensi_status_efektif(
             $raw,
             $tanggal,
@@ -124,7 +131,12 @@ function rekap_pkpps_keaktifan_hari_santri_rows(PDO $pdo, string $tanggal, ?int 
     $st->execute($params);
     $rows = $st->fetchAll(PDO::FETCH_ASSOC) ?: [];
 
-    return rekap_pkpps_keaktifan_apply_status_efektif($rows, $tanggal);
+    if (!function_exists('sesi_presensi_jendela_wajib')) {
+        require_once __DIR__ . '/sesi_presensi.php';
+    }
+    $jendelaWajib = sesi_presensi_jendela_wajib($pdo) && !sesi_presensi_rekap_pakai_jam_jadwal($pdo, $tanggal);
+
+    return rekap_pkpps_keaktifan_apply_status_efektif($rows, $tanggal, null, $jendelaWajib);
 }
 
 /**
@@ -162,17 +174,33 @@ function rekap_pkpps_keaktifan_hari_santri_cards(PDO $pdo, string $tanggal, ?int
                 'izin' => 0,
                 'sakit' => 0,
                 'alpa' => 0,
+                'tidak_tercatat' => 0,
                 'total' => 0,
                 'santri' => [
                     'HADIR' => [],
                     'IZIN' => [],
                     'SAKIT' => [],
                     'ALPA' => [],
+                    'TIDAK_TERCATAT' => [],
                 ],
             ];
         }
 
-        $st = strtoupper((string) ($r['status_hari_ini'] ?? ''));
+        $st = strtoupper(trim((string) ($r['status_hari_ini'] ?? '')));
+        $jam = $r['jam_presensi'] ?? null;
+        $entri = [
+            'nama_santri' => (string) ($r['nama_santri'] ?? ''),
+            'nis' => (string) ($r['nis'] ?? ''),
+            'tingkatan' => (string) ($r['pkpps_tingkatan'] ?? ''),
+            'jam_presensi' => $jam !== null && $jam !== '' ? substr((string) $jam, 0, 5) : null,
+            'catatan' => trim((string) ($r['catatan'] ?? '')),
+        ];
+        if ($st === 'TIDAK TERCATAT') {
+            // Saklar hidup dan tanpa catatan presensi: bukan ALPA, dan tidak masuk penyebut persen hadir.
+            $byJadwal[$jid]['tidak_tercatat']++;
+            $byJadwal[$jid]['santri']['TIDAK_TERCATAT'][] = $entri;
+            continue;
+        }
         if ($st === 'ISTIRAHAT') {
             $st = 'ALPA';
         }
@@ -189,14 +217,7 @@ function rekap_pkpps_keaktifan_hari_santri_cards(PDO $pdo, string $tanggal, ?int
             default => null,
         };
 
-        $jam = $r['jam_presensi'] ?? null;
-        $byJadwal[$jid]['santri'][$st][] = [
-            'nama_santri' => (string) ($r['nama_santri'] ?? ''),
-            'nis' => (string) ($r['nis'] ?? ''),
-            'tingkatan' => (string) ($r['pkpps_tingkatan'] ?? ''),
-            'jam_presensi' => $jam !== null && $jam !== '' ? substr((string) $jam, 0, 5) : null,
-            'catatan' => trim((string) ($r['catatan'] ?? '')),
-        ];
+        $byJadwal[$jid]['santri'][$st][] = $entri;
     }
 
     return array_values($byJadwal);

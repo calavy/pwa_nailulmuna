@@ -109,6 +109,7 @@ function app_hub_registry(): array
                 ['path' => '/perizinan/permohonan.php', 'label' => 'Pengajuan'],
                 ['path' => '/perizinan/keluar.php', 'label' => 'Izin keluar'],
                 ['path' => '/perizinan/saringan.php', 'label' => 'Saringan'],
+                ['path' => '/perizinan/antrian_bidang.php', 'label' => 'Antrian bidang'],
                 ['path' => '/perizinan/index.php', 'label' => 'Persetujuan'],
                 ['path' => '/pengasuh/perizinan.php', 'label' => 'Pengasuh'],
                 ['path' => '/perizinan/rekap_aktif.php', 'label' => 'Rekap aktif'],

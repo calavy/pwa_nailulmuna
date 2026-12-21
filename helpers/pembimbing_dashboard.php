@@ -466,12 +466,16 @@ function pembimbing_dashboard_presensi_hari_ini(PDO $pdo, array $tingkatanList, 
     $aktifSql = santri_sql_aktif_only('s');
     [$inSql, $params] = pembimbing_dashboard_in_clause($tingkatanList, 'tk');
     $params['today'] = $today;
+    if (!function_exists('presensi_sql_kondisi_alpa_sah')) {
+        require_once __DIR__ . '/sesi_presensi.php';
+    }
+    $alpaSah = presensi_sql_kondisi_alpa_sah($pdo, 'p');
     $st = $pdo->prepare('
         SELECT
             SUM(CASE WHEN p.status_presensi = "HADIR" THEN 1 ELSE 0 END) AS hadir,
             SUM(CASE WHEN p.status_presensi = "IZIN" THEN 1 ELSE 0 END) AS izin,
             SUM(CASE WHEN p.status_presensi = "SAKIT" THEN 1 ELSE 0 END) AS sakit,
-            SUM(CASE WHEN p.status_presensi = "ALPA" THEN 1 ELSE 0 END) AS alpa,
+            SUM(CASE WHEN (' . $alpaSah . ') THEN 1 ELSE 0 END) AS alpa,
             COUNT(p.id) AS total
         FROM presensi p
         INNER JOIN santri s ON s.id = p.santri_id AND ' . $aktifSql . '
@@ -1053,10 +1057,14 @@ function pembimbing_dashboard_presensi_hari_ini_map(PDO $pdo, array $tingkatanLi
     $aktifSql = santri_sql_aktif_only('s');
     [$inSql, $params] = pembimbing_dashboard_in_clause($tingkatanList, 'tk');
     $params['today'] = $today;
+    if (!function_exists('presensi_sql_kondisi_alpa_sah')) {
+        require_once __DIR__ . '/sesi_presensi.php';
+    }
+    $alpaSahTk = presensi_sql_kondisi_alpa_sah($pdo, 'p');
     $st = $pdo->prepare('
         SELECT s.tingkatan,
             SUM(CASE WHEN p.status_presensi = "HADIR" THEN 1 ELSE 0 END) AS hadir,
-            SUM(CASE WHEN p.status_presensi = "ALPA" THEN 1 ELSE 0 END) AS alpa
+            SUM(CASE WHEN (' . $alpaSahTk . ') THEN 1 ELSE 0 END) AS alpa
         FROM presensi p
         INNER JOIN santri s ON s.id = p.santri_id AND ' . $aktifSql . '
         WHERE p.tanggal_presensi = :today

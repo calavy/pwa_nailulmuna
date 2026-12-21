@@ -126,13 +126,17 @@ function pengasuh_laporan_hari_pkpps_snapshot(PDO $pdo, string $tanggal): array
     pkpps_ensure_schema($pdo);
 
     $aktifSql = santri_sql_aktif_only('s');
+    if (!function_exists('presensi_sql_kondisi_alpa_sah')) {
+        require_once __DIR__ . '/sesi_presensi.php';
+    }
+    $alpaSah = presensi_sql_kondisi_alpa_sah($pdo, 'p');
     $st = $pdo->prepare('
         SELECT
             t.nama_tingkatan AS tingkatan,
             COALESCE(SUM(CASE WHEN p.status_presensi = "HADIR" THEN 1 ELSE 0 END), 0) AS hadir,
             COALESCE(SUM(CASE WHEN p.status_presensi = "IZIN" THEN 1 ELSE 0 END), 0) AS izin,
             COALESCE(SUM(CASE WHEN p.status_presensi = "SAKIT" THEN 1 ELSE 0 END), 0) AS sakit,
-            COALESCE(SUM(CASE WHEN p.status_presensi = "ALPA" THEN 1 ELSE 0 END), 0) AS alpa,
+            COALESCE(SUM(CASE WHEN p.id IS NOT NULL AND (' . $alpaSah . ') THEN 1 ELSE 0 END), 0) AS alpa,
             COALESCE(COUNT(p.id), 0) AS total
         FROM pkpps_santri ps
         INNER JOIN santri s ON s.id = ps.santri_id AND ' . $aktifSql . '

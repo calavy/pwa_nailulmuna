@@ -35,9 +35,13 @@ function perizinan_push_setelah_pengajuan(
     string $pengajuanSumber = 'admin'
 ): void {
     $label = jenis_izin_label($jenisKode);
+    $jenisNorm = perizinan_jenis_izin_normalize($jenisKode);
     push_event_izin_pengajuan_baru($pdo, $namaSantri, $nis, $label, $tanggalMulai, $tanggalSelesai);
     $body = $namaSantri . ' (' . $nis . ') — ' . $label . ' ' . $tanggalMulai . ' s/d ' . $tanggalSelesai;
     $alasanSnippet = trim((string) ($waDetail['alasan'] ?? ''));
+    if ($jenisNorm === 'SAKIT') {
+        $alasanSnippet = perizinan_wa_alasan_rahasia_sakit();
+    }
     if ($alasanSnippet !== '') {
         $body .= '. Alasan: ' . mb_substr($alasanSnippet, 0, 120);
     }
@@ -45,12 +49,12 @@ function perizinan_push_setelah_pengajuan(
     if (perizinan_memerlukan_persetujuan_pengasuh($jenisKode)) {
         if ($sumber === 'wali') {
             push_notify_all_kiai($pdo, 'izin_pengajuan', 'Izin syar\'i menunggu persetujuan', $body, [
-                'jenis' => perizinan_jenis_izin_normalize($jenisKode),
+                'jenis' => $jenisNorm,
             ], '/pengasuh/perizinan.php');
         }
     } else {
         push_notify_all_kiai($pdo, 'izin_pengajuan', 'Pemberitahuan izin baru', $body, [
-            'jenis' => perizinan_jenis_izin_normalize($jenisKode),
+            'jenis' => $jenisNorm,
         ], '/perizinan/index.php');
     }
 
@@ -108,12 +112,16 @@ function perizinan_push_setelah_pengajuan_rombongan(PDO $pdo, int $rombonganId):
 
     push_event_izin_pengajuan_baru($pdo, $namaJudul, '', $label, $tglMulai, $tglSelesai);
     $body = $namaJudul . ' — ' . $label . ' ' . $tglMulai . ' s/d ' . $tglSelesai;
+    $jenisNorm = perizinan_jenis_izin_normalize($jenisKode);
     $alasan = trim((string) ($meta['alasan'] ?? ''));
+    if ($jenisNorm === 'SAKIT') {
+        $alasan = perizinan_wa_alasan_rahasia_sakit();
+    }
     if ($alasan !== '') {
         $body .= '. Alasan: ' . mb_substr($alasan, 0, 120);
     }
     push_notify_all_kiai($pdo, 'izin_pengajuan', 'Izin rombongan menunggu persetujuan', $body, [
-        'jenis' => perizinan_jenis_izin_normalize($jenisKode),
+        'jenis' => $jenisNorm,
     ], '/pengasuh/perizinan.php');
 
     $waResult = perizinan_wa_kirim_permohonan_rombongan_pengasuh($pdo, $rombonganId);
@@ -410,9 +418,10 @@ function push_event_laporan_sakit_wali(
     string $statusKesehatan
 ): void {
     $title = 'Laporan kesehatan anak';
-    $body = $namaSantri . ' — ' . $statusKesehatan . ($gejala !== '' ? ': ' . mb_substr($gejala, 0, 80) : '');
-    push_notify_wali_for_santri($pdo, $santriId, 'laporan_sakit', $title, $body, [], '/wali/index.php');
-    push_notify_all_staff($pdo, 'izin_pengajuan', 'Laporan sakit: ' . $namaSantri, $body, [], '/perizinan/index.php');
+    $bodyWali = $namaSantri . ' — ' . $statusKesehatan . ($gejala !== '' ? ': ' . mb_substr($gejala, 0, 80) : '');
+    push_notify_wali_for_santri($pdo, $santriId, 'laporan_sakit', $title, $bodyWali, [], '/wali/index.php');
+    $bodyStaf = $namaSantri . ' — ' . $statusKesehatan . ': ' . perizinan_wa_alasan_rahasia_sakit();
+    push_notify_all_staff($pdo, 'izin_pengajuan', 'Laporan sakit: ' . $namaSantri, $bodyStaf, [], '/perizinan/index.php');
 }
 
 function push_event_tagihan_syahriyah_wali(

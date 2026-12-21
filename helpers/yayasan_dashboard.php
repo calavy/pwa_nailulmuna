@@ -291,11 +291,15 @@ function yayasan_dashboard_presensi_hari(PDO $pdo, string $today): array
     require_once __DIR__ . '/presensi_jadwal.php';
     presensi_finalize_today_throttled($pdo, 1, 300);
     try {
+        if (!function_exists('presensi_sql_kondisi_alpa_sah')) {
+            require_once __DIR__ . '/sesi_presensi.php';
+        }
+        $alpaSah = presensi_sql_kondisi_alpa_sah($pdo, '');
         $row = $pdo->prepare('
             SELECT
                 COUNT(*) AS total_scan,
                 SUM(CASE WHEN status_presensi = "HADIR" THEN 1 ELSE 0 END) AS hadir,
-                SUM(CASE WHEN status_presensi = "ALPA" THEN 1 ELSE 0 END) AS alpa,
+                SUM(CASE WHEN (' . $alpaSah . ') THEN 1 ELSE 0 END) AS alpa,
                 SUM(CASE WHEN status_presensi = "IZIN" THEN 1 ELSE 0 END) AS izin,
                 SUM(CASE WHEN status_presensi = "SAKIT" THEN 1 ELSE 0 END) AS sakit
             FROM presensi
@@ -451,7 +455,11 @@ function yayasan_dashboard_snapshot(PDO $pdo): array
             $st->execute(['d' => $dari, 's' => $sampai]);
             $hadir = (int) $st->fetchColumn();
             try {
-                $stA = $pdo->prepare('SELECT COUNT(*) FROM presensi WHERE tanggal_presensi BETWEEN :d AND :s AND status_presensi = "ALPA"');
+                if (!function_exists('presensi_sql_kondisi_alpa_sah')) {
+                    require_once __DIR__ . '/sesi_presensi.php';
+                }
+                $alpaSahTrend = presensi_sql_kondisi_alpa_sah($pdo, '');
+                $stA = $pdo->prepare('SELECT COUNT(*) FROM presensi WHERE tanggal_presensi BETWEEN :d AND :s AND (' . $alpaSahTrend . ')');
                 $stA->execute(['d' => $dari, 's' => $sampai]);
                 $alpa = (int) $stA->fetchColumn();
             } catch (Throwable $e) {

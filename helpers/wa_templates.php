@@ -87,7 +87,7 @@ function wa_template_definitions(): array
         ],
         'pengajuan_izin_baru' => [
             'label' => 'Pengajuan izin baru ke pengurus',
-            'hint' => 'Notifikasi saat ada permohonan izin santri baru (PENDING, per santri — rombongan memakai template tersendiri). Baris opsional: {nis_baris}, {tingkatan_baris}, {tujuan_baris}.',
+            'hint' => 'Permohonan izin baru ke pengurus. Untuk SAKIT, {alasan} diisi teks rahasia (bukan gejala). Baris opsional: {nis_baris}, {tingkatan_baris}, {tujuan_baris}.',
             'placeholders' => '{nama_santri}, {nis}, {nis_baris}, {tingkatan}, {tingkatan_baris}, {jenis_izin}, {label_alasan}, {tanggal_mulai}, {tanggal_selesai}, {jam_mulai}, {jam_selesai}, {alasan}, {tujuan}, {tujuan_baris}, {nama_ponpes}',
             'default' => "*PEMBERITAHUAN RESMI*\n"
                 . "Perihal: Pengajuan perizinan santri (menunggu persetujuan)\n\n"
@@ -170,7 +170,7 @@ function wa_template_definitions(): array
         ],
         'pengajuan_izin_pengasuh' => [
             'label' => 'Pengajuan izin syar\'i → pengasuh (PENDING)',
-            'hint' => 'Antrean persetujuan pengasuh (portal wali / izin syar\'i). {judul_extra_baris} untuk perpanjangan.',
+            'hint' => 'Antrean pengasuh. Untuk SAKIT, {alasan} diisi teks rahasia (bukan gejala). {judul_extra_baris} untuk perpanjangan.',
             'placeholders' => '{nama_santri}, {nis}, {nis_baris}, {tingkatan}, {tingkatan_baris}, {jenis_izin}, {label_alasan}, {tanggal_mulai}, {tanggal_selesai}, {jam_mulai}, {jam_selesai}, {alasan}, {tujuan}, {tujuan_baris}, {judul_extra}, {judul_extra_baris}, {nama_ponpes}',
             'default' => "*PERMOHONAN IZIN SYAR'I*\n"
                 . "{judul_extra_baris}"
@@ -221,7 +221,7 @@ function wa_template_definitions(): array
         ],
         'izin_disetujui_pembimbing_sakit' => [
             'label' => 'Izin sakit disetujui → pembimbing',
-            'hint' => 'Template khusus izin sakit ke pembimbing. Placeholder {doa} ditambahkan otomatis jika kosong di template.',
+            'hint' => 'Izin sakit ke pembimbing. {alasan} diisi teks rahasia (bukan gejala). Detail medis hanya ke WA wali. {doa} opsional.',
             'placeholders' => '{judul_disetujui}, {nama_santri}, {daftar_santri}, {nis}, {tingkatan}, {jenis_izin}, {label_alasan}, {tanggal_mulai}, {tanggal_selesai}, {jam_mulai}, {jam_selesai}, {alasan}, {nama_pembimbing}, {nama_ponpes}, {nama_penyetuju}, {ttd_penyetuju}, {doa}',
             'default' => '🤒 {judul_disetujui} *{nama_santri}* ({nis}) · {tingkatan} telah *DISETUJUI*.\n'
                 . '{daftar_santri}'
@@ -251,7 +251,7 @@ function wa_template_definitions(): array
         ],
         'izin_grup_fonte_sakit' => [
             'label' => 'Izin sakit disetujui → grup WA (Fonte)',
-            'hint' => 'Template khusus izin sakit ke grup Fonte. {doa} opsional.',
+            'hint' => 'Izin sakit ke grup Fonte. {alasan} diisi teks rahasia (bukan gejala). Detail medis hanya ke WA wali. {doa} opsional.',
             'placeholders' => '{judul_grup}, {nama_santri}, {daftar_santri}, {nis}, {tingkatan}, {jenis_izin}, {label_alasan}, {tanggal_mulai}, {tanggal_selesai}, {jam_mulai}, {jam_selesai}, {alasan}, {nama_ponpes}, {nama_penyetuju}, {ttd_penyetuju}, {doa}',
             'default' => "{judul_grup}\n\n"
                 . '*{nama_santri}* ({nis}) · {tingkatan}\n'
@@ -280,7 +280,7 @@ function wa_template_definitions(): array
         ],
         'izin_disetujui_wali_sakit' => [
             'label' => 'Izin sakit disetujui → wali santri',
-            'hint' => 'Template khusus izin sakit ke wali. Field alasan ditampilkan sebagai {label_alasan}.',
+            'hint' => 'Izin sakit ke nomor WA wali. {alasan} berisi detail keluhan/gejala (privasi: hanya jalur wali).',
             'placeholders' => '{nama_santri}, {jenis_izin}, {label_alasan}, {tanggal_mulai}, {tanggal_selesai}, {jam_mulai}, {jam_selesai}, {periode}, {waktu}, {alasan}, {nama_ponpes}, {nama_penyetuju}, {ttd_penyetuju}, {instruksi_wali}',
             'default' => '*Yth. Wali santri {nama_santri}*\n\n'
                 . '*PEMBERITAHUAN IZIN SAKIT (digital)*\n\n'
@@ -340,7 +340,7 @@ function wa_template_definitions(): array
         ],
         'izin_disetujui_pengurus_sakit' => [
             'label' => 'Izin sakit disetujui → pengurus (petugas surat)',
-            'hint' => 'Template khusus izin sakit ke pengurus — surat siap dicetak.',
+            'hint' => 'Izin sakit ke pengurus. {alasan} diisi teks rahasia (bukan gejala). Detail medis hanya ke WA wali.',
             'placeholders' => '{judul_pengurus}, {nama_santri}, {daftar_santri}, {nis}, {tingkatan}, {jenis_izin}, {label_alasan}, {tanggal_mulai}, {tanggal_selesai}, {jam_mulai}, {jam_selesai}, {alasan}, {nama_pengurus}, {nama_ponpes}, {nama_penyetuju}, {ttd_penyetuju}',
             'default' => "{judul_pengurus}\n\n"
                 . '*{nama_santri}* ({nis}) · {tingkatan}\n'
