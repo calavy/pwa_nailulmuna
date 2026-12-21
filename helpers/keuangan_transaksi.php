@@ -406,6 +406,11 @@ function keuangan_ensure_schema_deferred(PDO $pdo): void
     }
     ensure_keuangan_talangan_tables($pdo);
 
+    if (!function_exists('keuangan_sipna_ensure_schema')) {
+        require_once __DIR__ . '/keuangan_sipna.php';
+    }
+    keuangan_sipna_ensure_schema($pdo);
+
     if (!function_exists('ensure_keuangan_inventaris_tables')) {
         require_once __DIR__ . '/keuangan_inventaris.php';
     }

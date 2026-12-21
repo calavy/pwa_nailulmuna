@@ -40,7 +40,7 @@ function keuangan_tanggal_ta_bounds(PDO $pdo): array
     ];
 }
 
-/** Normalisasi ke Y-m-d; tolak tahun < 2000 dan tanggal kalender invalid. */
+/** Normalisasi ke Y-m-d; tolak tahun < 2020 dan tanggal kalender invalid. */
 function keuangan_tanggal_normalize_ymd(string $raw): ?string
 {
     $raw = trim($raw);
@@ -51,7 +51,7 @@ function keuangan_tanggal_normalize_ymd(string $raw): ?string
         $y = (int) $m[1];
         $mo = (int) $m[2];
         $d = (int) $m[3];
-        if ($y < 2000 || !checkdate($mo, $d, $y)) {
+        if ($y < 2020 || !checkdate($mo, $d, $y)) {
             return null;
         }
 
@@ -79,7 +79,10 @@ function keuangan_tanggal_validasi_input(PDO $pdo, string $raw): array
 {
     $norm = keuangan_tanggal_normalize_ymd($raw);
     if ($norm === null) {
-        return ['ok' => false, 'ymd' => null, 'message' => 'Tanggal tidak valid (format YYYY-MM-DD, tahun ≥ 2000).'];
+        return ['ok' => false, 'ymd' => null, 'message' => 'Tanggal tidak valid (format YYYY-MM-DD, tahun ≥ 2020).'];
+    }
+    if ($norm > date('Y-m-d')) {
+        return ['ok' => false, 'ymd' => null, 'message' => 'Tanggal transaksi tidak boleh di masa depan.'];
     }
     if (!keuangan_tanggal_in_ta_window($pdo, $norm)) {
         $bounds = keuangan_tanggal_ta_bounds($pdo);

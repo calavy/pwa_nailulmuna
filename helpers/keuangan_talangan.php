@@ -31,10 +31,15 @@ function ensure_keuangan_talangan_tables(PDO $pdo): void
 }
 
 /**
+ * Opsi POS Dana Talangan lama — selalu dari definisi biaya lama.
+ * Tidak diganti ke kode sipna_* meskipun saklar keuangan_sipna_tahap1 aktif
+ * (pinjam antar-pos SIPNa dicatat di menu SIPNa Tab Pinjaman).
+ *
  * @return list<array{slug:string,nama:string,kategori:string}>
  */
 function keuangan_talangan_pos_options(PDO $pdo): array
 {
+    // $pdo dipertahankan agar signature pemanggil lama stabil; daftar POS tidak bergantung saklar SIPNa.
     $out = [];
     foreach (keuangan_biaya_definitions() as $def) {
         $slug = strtolower(trim((string) ($def['slug'] ?? '')));

@@ -77,6 +77,51 @@
         return null;
     }
 
+    function sipnaInvalid(form) {
+        if (form.getAttribute('data-sipna-wajib') !== '1') {
+            return null;
+        }
+        var pos = form.querySelector('[name="pos_kode"]');
+        if (pos && String(pos.value || '').trim() === '') {
+            return 'Pos wajib dipilih.';
+        }
+        if (form.getAttribute('data-sipna-pinjaman') === '1') {
+            var dari = form.querySelector('[name="pos_dari"]');
+            var ke = form.querySelector('[name="pos_ke"]');
+            if (!dari || String(dari.value || '').trim() === '') {
+                return 'Pos pemberi wajib dipilih.';
+            }
+            if (!ke || String(ke.value || '').trim() === '') {
+                return 'Pos penerima wajib dipilih.';
+            }
+            if (String(dari.value) === String(ke.value)) {
+                return 'Pos pemberi dan penerima harus berbeda.';
+            }
+        }
+        var tgl = form.querySelector('[name="tanggal"]');
+        if (tgl) {
+            var ymd = String(tgl.value || '').trim();
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd) || parseInt(ymd.slice(0, 4), 10) < 2020) {
+                return 'Tanggal wajib diisi (tahun ≥ 2020).';
+            }
+            var today = new Date();
+            var todayStr =
+                today.getFullYear() +
+                '-' +
+                String(today.getMonth() + 1).padStart(2, '0') +
+                '-' +
+                String(today.getDate()).padStart(2, '0');
+            if (ymd > todayStr) {
+                return 'Tanggal transaksi tidak boleh di masa depan.';
+            }
+        }
+        var bukti = form.querySelector('[name="no_bukti"]');
+        if (bukti && String(bukti.value || '').trim() === '') {
+            return 'Nomor bukti wajib diisi.';
+        }
+        return null;
+    }
+
     function ensureIdempotencyKey(form) {
         var input = form.querySelector('input[name="idempotency_key"]');
         if (!input) {
@@ -140,6 +185,9 @@
                 }
                 if (!err && rules.nominalFields && rules.nominalFields.length) {
                     err = nominalInvalid(form, rules.nominalFields);
+                }
+                if (!err) {
+                    err = sipnaInvalid(form);
                 }
                 if (!err && typeof rules.extra === 'function') {
                     err = rules.extra(form);

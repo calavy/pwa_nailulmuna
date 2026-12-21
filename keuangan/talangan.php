@@ -7,6 +7,7 @@ require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../helpers/app.php';
 require_once __DIR__ . '/../helpers/keuangan_typography.php';
 require_once __DIR__ . '/../helpers/keuangan_talangan.php';
+require_once __DIR__ . '/../helpers/keuangan_sipna.php';
 
 require_login();
 require_roles(['admin', 'pengurus']);
@@ -16,6 +17,7 @@ keuangan_ensure_schema_deferred($pdo);
 
 $formatRupiah = static fn(int $n): string => keuangan_format_rupiah($n);
 $userId = (int) ($_SESSION['user']['id'] ?? 0);
+$sipnaTahap1Hidup = keuangan_sipna_tahap1_hidup($pdo);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = trim((string) ($_POST['action'] ?? ''));
@@ -66,6 +68,20 @@ require_once __DIR__ . '/../includes/header.php';
         <strong>saldo tersedia</strong> = aktual dikurangi piutang keluar ditambah utang masuk internal.
     </p>
 </div>
+
+<?php if ($sipnaTahap1Hidup): ?>
+<div class="alert alert-warning border-warning mb-3" role="status">
+    <div class="fw-semibold mb-1">
+        <i class="fa-solid fa-triangle-exclamation me-1"></i> SIPNa Tahap 1 aktif
+    </div>
+    <p class="mb-1 small">
+        Halaman ini hanya untuk pinjam antar-pos keuangan lama (slug biaya syahriyah/makan/saku, dll.).
+        Pinjam-meminjam untuk <strong>9 pos SIPNa</strong> wajib dicatat lewat
+        <a href="<?= htmlspecialchars(app_href('/keuangan/sipna.php')) ?>" class="alert-link">menu SIPNa Tahap 1 → Tab Pinjaman</a>
+        agar saldo 3 bucket (Tunai / Rekening / Dipinjamkan) tetap sinkron.
+    </p>
+</div>
+<?php endif; ?>
 
 <div class="row g-3 mb-4">
     <div class="col-6 col-md-3">
