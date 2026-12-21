@@ -218,8 +218,9 @@ function presensi_status_efektif(?string $statusDb, string $tanggal, ?string $ja
     if (in_array($st, ['HADIR', 'IZIN', 'SAKIT'], true)) {
         return $st;
     }
+    // Jendela tidak dibuka petugas: selalu "tidak tercatat" (termasuk orphan DB ALPA).
     if ($sesiStatus === 'tidak_ada') {
-        return $st === 'ALPA' ? 'ALPA' : 'tidak tercatat';
+        return 'tidak tercatat';
     }
     if ($sesiStatus === 'terbuka') {
         return 'terbuka';

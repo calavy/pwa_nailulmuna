@@ -24,6 +24,14 @@ declare(strict_types=1);
     ];
     $action = trim((string) ($_POST['action'] ?? ''));
     if ($action === 'munawib_pick_schedule') {
+        $devGatePick = presensi_scan_perangkat_resolve_request($pdo, $_POST);
+        if (empty($devGatePick['diizinkan'])) {
+            $resultType = 'warning';
+            $resultMessage = (string) ($devGatePick['alasan'] ?? 'HP ini belum terdaftar sebagai perangkat scan.');
+            unset($_SESSION['munawib_scan_pending']);
+            goto end_scan_process;
+        }
+        $scanPerangkatId = (int) ($devGatePick['perangkat_id'] ?? 0);
         $pending = $_SESSION['munawib_scan_pending'] ?? null;
         $pickKid = (int) ($_POST['kegiatan_id'] ?? 0);
         $pickMid = (int) ($_POST['munawib_id'] ?? 0);
@@ -42,6 +50,23 @@ declare(strict_types=1);
                 $resultMessage = ($resPick['ok'] ? 'Munawib: ' : '') . $resPick['message'];
                 if ($resPick['ok']) {
                     $resultMessage .= ' · ' . (string) ($okSlot['nama_kegiatan'] ?? ('Kegiatan #' . $pickKid));
+                    $jadwalBukaMw = (int) ($okSlot['jadwal_id'] ?? 0);
+                    if ($jadwalBukaMw > 0 && sesi_presensi_jendela_wajib($pdo)) {
+                        $namaMwPick = (string) ($pending['munawib_nama'] ?? 'Munawib');
+                        $bukaMw = sesi_presensi_buka_otomatis(
+                            $pdo,
+                            $jadwalBukaMw,
+                            $scanClock['tanggal'],
+                            $pickMid,
+                            $namaMwPick,
+                            'munawib'
+                        );
+                        if (!empty($bukaMw['ok'])) {
+                            $resultMessage .= ' · Sesi dibuka.';
+                        } elseif (!empty($bukaMw['pesan'])) {
+                            $resultMessage .= ' · ' . (string) $bukaMw['pesan'];
+                        }
+                    }
                 }
             } else {
                 $resultType = 'warning';
@@ -85,8 +110,8 @@ declare(strict_types=1);
         if (!$santri && !$pembimbing && !$munawib) {
             $resultType = 'warning';
             $resultMessage = 'Peringatan: kode QR tidak terdaftar (santri, pembimbing, atau munawib).';
-        } elseif ($santri) {
-            unset($_SESSION['munawib_scan_pending']);
+        } else {
+            // Gate whitelist untuk semua jalur absensi (santri + pembuka pembimbing/munawib).
             $devGate = presensi_scan_perangkat_resolve_request($pdo, $_POST);
             if (empty($devGate['diizinkan'])) {
                 $resultType = 'warning';
@@ -94,6 +119,9 @@ declare(strict_types=1);
                 goto end_scan_process;
             }
             $scanPerangkatId = (int) ($devGate['perangkat_id'] ?? 0);
+        }
+        if ($santri) {
+            unset($_SESSION['munawib_scan_pending']);
             $izinSelesaiMsg = $izinSelesaiMsgPreset;
             if ($izinSelesaiMsg === '') {
                 $izinSelesai = perizinan_selesai_dari_scan_kartu($pdo, (int) $santri['id'], $createdBy);
@@ -143,6 +171,71 @@ declare(strict_types=1);
                         goto end_scan_process;
                     }
                     $kegiatan = $cariSesi['kegiatan'] ?? null;
+                    if (!$kegiatan) {
+                        ensure_jadwal_pembuka_santri_column($pdo);
+                        $santriScanId = (int) ($santri['id'] ?? 0);
+                        $tingkatanScan = (string) ($santri['tingkatan'] ?? '');
+                        $slotPembuka = sesi_presensi_slot_pembuka_jamaah($pdo, $santriScanId, $tingkatanScan, $tanggal, $jam);
+                        if (is_array($slotPembuka)) {
+                            $jadwalSlotId = (int) ($slotPembuka['jadwal_kegiatan_id'] ?? 0);
+                            if ($jadwalSlotId > 0) {
+                                $namaPembuka = trim((string) ($santri['nama_santri'] ?? $santri['nama'] ?? ''));
+                                $sumberSantri = (string) ($slotPembuka['pembuka_sumber'] ?? 'pembuka_santri');
+                                $bukaImam = sesi_presensi_buka_otomatis(
+                                    $pdo,
+                                    $jadwalSlotId,
+                                    $tanggal,
+                                    $santriScanId,
+                                    $namaPembuka !== '' ? $namaPembuka : ('Santri #' . $santriScanId),
+                                    $sumberSantri
+                                );
+                                if (empty($bukaImam['ok'])) {
+                                    $resultType = 'warning';
+                                    $resultMessage = (string) ($bukaImam['pesan'] ?? sesi_presensi_pesan_tunggu_pembuka('JAMAAH'));
+                                    goto end_scan_process;
+                                }
+                                $kegiatan = $slotPembuka;
+                            }
+                        }
+                        if (!$kegiatan && $createdBy > 0) {
+                            $slotPetugas = sesi_presensi_slot_petugas_jamaah(
+                                $pdo,
+                                $createdBy,
+                                $tingkatanScan,
+                                $tanggal,
+                                $jam
+                            );
+                            if (is_array($slotPetugas)) {
+                                $jadwalPetugasId = (int) ($slotPetugas['jadwal_kegiatan_id'] ?? 0);
+                                if ($jadwalPetugasId > 0) {
+                                    $namaPetugasScan = trim((string) ($_SESSION['user']['nama'] ?? ''));
+                                    $bukaPetugas = sesi_presensi_buka_otomatis(
+                                        $pdo,
+                                        $jadwalPetugasId,
+                                        $tanggal,
+                                        $createdBy,
+                                        $namaPetugasScan !== '' ? $namaPetugasScan : ('Petugas #' . $createdBy),
+                                        'petugas'
+                                    );
+                                    if (empty($bukaPetugas['ok'])) {
+                                        $resultType = 'warning';
+                                        $resultMessage = (string) ($bukaPetugas['pesan'] ?? sesi_presensi_pesan_tunggu_pembuka('JAMAAH'));
+                                        goto end_scan_process;
+                                    }
+                                    $kegiatan = $slotPetugas;
+                                }
+                            }
+                        }
+                        if (!$kegiatan) {
+                            $slotMenunggu = sesi_presensi_slot_menunggu_buka($pdo, $tingkatanScan, $tanggal, $jam);
+                            if (is_array($slotMenunggu)) {
+                                $katSlot = strtoupper((string) ($slotMenunggu['kategori_kegiatan'] ?? 'TAALIM'));
+                                $resultType = 'warning';
+                                $resultMessage = sesi_presensi_pesan_tunggu_pembuka($katSlot);
+                                goto end_scan_process;
+                            }
+                        }
+                    }
                 } else {
                     $kegiatan = activity_for_tingkatan($pdo, (string) ($santri['tingkatan'] ?? ''), $tanggal, $jam);
                 }
@@ -184,7 +277,8 @@ declare(strict_types=1);
                     if ($modeLiburAktif !== null) {
                         $resultMessage = 'Kartu terbaca. Hari libur akademik: ' . ($liburP['nama'] ?? 'Libur') . ' — mode saat libur: ' . akademik_libur_presensi_mode_label($pdo) . '.';
                     } elseif (!empty($jendelaWajib)) {
-                        $resultMessage = 'Kartu terbaca. Jendela presensi belum dibuka petugas untuk tingkatan ' . $tingkatanSantri . '.';
+                        $resultMessage = 'Kartu terbaca. ' . sesi_presensi_pesan_tunggu_pembuka('TAALIM')
+                            . ' (tingkatan ' . $tingkatanSantri . ').';
                     } else {
                         $pkppsLabel = pkpps_tingkatan_nama_for_santri($pdo, (int) $santri['id']);
                         $resultMessage = 'Kartu terbaca. Tidak ada jadwal aktif untuk tingkatan ' . $tingkatanSantri . ' pukul ' . $jamShort . '.';
@@ -264,10 +358,11 @@ declare(strict_types=1);
                 if (!function_exists('sesi_presensi_scan_diizinkan')) {
                     require_once __DIR__ . '/sesi_presensi.php';
                 }
-                $izinSesi = sesi_presensi_scan_diizinkan($pdo, $jadwalId, $tanggal, $jam);
+                $katIzin = (string) ($kegiatan['kategori_kegiatan'] ?? '');
+                $izinSesi = sesi_presensi_scan_diizinkan($pdo, $jadwalId, $tanggal, $jam, $katIzin);
                 if (empty($izinSesi['diizinkan'])) {
                     $resultType = 'warning';
-                    $resultMessage = (string) ($izinSesi['alasan'] ?? 'Sesi belum dibuka petugas.');
+                    $resultMessage = (string) ($izinSesi['alasan'] ?? sesi_presensi_pesan_tunggu_pembuka($katIzin !== '' ? $katIzin : 'TAALIM'));
                     goto end_scan_process;
                 }
             }
@@ -462,7 +557,7 @@ declare(strict_types=1);
             ];
             $resultType = 'warning';
             $resultMessage = 'Munawib terdeteksi: ' . (string) ($munawib['nama'] ?? '-') . '. Pilih jadwal/pembimbing yang diwakili.';
-        } else {
+        } elseif ($pembimbing) {
             unset($_SESSION['munawib_scan_pending']);
             $tanggal = $scanClock['tanggal'];
             $jam = $scanClock['jam'];
@@ -524,6 +619,26 @@ declare(strict_types=1);
             $tempat = trim((string) ($jadwalAktif['tempat'] ?? ''));
             if ($tempat !== '') {
                 $resultMessage .= ' (Tempat: ' . $tempat . ')';
+            }
+            $jadwalBukaPb = (int) ($jadwalAktif['jadwal_kegiatan_id'] ?? 0);
+            if (
+                $jadwalBukaPb > 0
+                && (string) ($jadwalAktif['sumber'] ?? '') !== 'pkpps'
+                && sesi_presensi_jendela_wajib($pdo)
+            ) {
+                $bukaPb = sesi_presensi_buka_otomatis(
+                    $pdo,
+                    $jadwalBukaPb,
+                    $tanggal,
+                    (int) $pembimbing['id'],
+                    (string) ($pembimbing['nama_pembimbing'] ?? 'Pembimbing'),
+                    'pembimbing'
+                );
+                if (!empty($bukaPb['ok'])) {
+                    $resultMessage .= ' · Sesi dibuka.';
+                } elseif (!empty($bukaPb['pesan'])) {
+                    $resultMessage .= ' · ' . (string) $bukaPb['pesan'];
+                }
             }
             try {
                 presensi_notif_pembimbing_hadir($pdo, $pembimbing, (string) $jadwalAktif['nama_kegiatan'], $tanggal, $jam);

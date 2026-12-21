@@ -93,16 +93,105 @@ function presensi_scan_perangkat_buat_kode_undang(): string
 }
 
 /**
+ * Ambil kode undangan dari teks QR (URL daftar_perangkat.php?kode=… atau kode XXXX-XXXX-XXXX).
+ * Kosong jika bukan undangan perangkat.
+ */
+function presensi_scan_undang_parse_kode_dari_teks(string $teks): string
+{
+    $teks = trim($teks);
+    if ($teks === '') {
+        return '';
+    }
+
+    if (preg_match('/daftar_perangkat\.php/i', $teks)
+        || preg_match('/[?&]kode=/i', $teks)
+        || preg_match('#^https?://#i', $teks)
+    ) {
+        $q = [];
+        $parts = parse_url($teks);
+        if (is_array($parts) && !empty($parts['query'])) {
+            parse_str((string) $parts['query'], $q);
+        }
+        if ($q === [] && preg_match('/[?&]kode=([^&\s#]+)/i', $teks, $m)) {
+            $q['kode'] = rawurldecode((string) $m[1]);
+        }
+        $dariUrl = strtoupper(trim((string) ($q['kode'] ?? '')));
+        if ($dariUrl !== '' && preg_match('/^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/', $dariUrl)) {
+            return $dariUrl;
+        }
+        // URL undangan harus punya kode valid; jangan fallback ke plain scan.
+        if (preg_match('/daftar_perangkat\.php/i', $teks)) {
+            return '';
+        }
+    }
+
+    $plain = strtoupper(preg_replace('/\s+/', '', $teks) ?? '');
+    if (preg_match('/^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/', $plain)) {
+        return $plain;
+    }
+
+    return '';
+}
+
+/**
+ * Hitung kedaluwarsa undangan dari angka + satuan (jam / hari / bulan).
+ *
+ * @return array{ok:bool,pesan:string,expires_at?:string,label?:string}
+ */
+function presensi_scan_undang_hitung_expires(int $nilai, string $satuan = 'jam'): array
+{
+    $satuan = strtolower(trim($satuan));
+    if (!in_array($satuan, ['jam', 'hari', 'bulan'], true)) {
+        $satuan = 'jam';
+    }
+    $nilai = max(1, $nilai);
+    if ($satuan === 'jam') {
+        $nilai = min(720, $nilai); // max 30 hari dalam jam
+        $expiresTs = time() + ($nilai * 3600);
+        $label = $nilai . ' jam';
+    } elseif ($satuan === 'hari') {
+        $nilai = min(365, $nilai);
+        $expiresTs = time() + ($nilai * 86400);
+        $label = $nilai . ' hari';
+    } else {
+        $nilai = min(24, $nilai); // max 24 bulan
+        $expiresTs = strtotime('+' . $nilai . ' month');
+        if ($expiresTs === false) {
+            return ['ok' => false, 'pesan' => 'Durasi bulan tidak valid.'];
+        }
+        $label = $nilai . ' bulan';
+    }
+
+    return [
+        'ok' => true,
+        'pesan' => '',
+        'expires_at' => date('Y-m-d H:i:s', $expiresTs),
+        'label' => $label,
+    ];
+}
+
+/**
+ * @param int $berlakuJumlah angka durasi (jam/hari/bulan sesuai $berlakuSatuan)
+ * @param string $berlakuSatuan jam|hari|bulan
  * @return array{ok:bool,pesan:string,id?:int,kode?:string,url?:string,expires_at?:string}
  */
-function presensi_scan_undang_buat(PDO $pdo, string $label, int $createdBy, int $berlakuJam = 24): array
-{
+function presensi_scan_undang_buat(
+    PDO $pdo,
+    string $label,
+    int $createdBy,
+    int $berlakuJumlah = 24,
+    string $berlakuSatuan = 'jam'
+): array {
     presensi_scan_perangkat_ensure_schema($pdo);
     $label = mb_substr(trim($label), 0, 160);
     if ($label === '') {
         return ['ok' => false, 'pesan' => 'Label perangkat wajib diisi.'];
     }
-    $berlakuJam = max(1, min(168, $berlakuJam));
+    $expHitung = presensi_scan_undang_hitung_expires($berlakuJumlah, $berlakuSatuan);
+    if (empty($expHitung['ok']) || empty($expHitung['expires_at'])) {
+        return ['ok' => false, 'pesan' => (string) ($expHitung['pesan'] ?? 'Durasi undangan tidak valid.')];
+    }
+    $expires = (string) $expHitung['expires_at'];
     $kode = '';
     for ($i = 0; $i < 8; $i++) {
         $calon = presensi_scan_perangkat_buat_kode_undang();
@@ -116,7 +205,6 @@ function presensi_scan_undang_buat(PDO $pdo, string $label, int $createdBy, int 
     if ($kode === '') {
         return ['ok' => false, 'pesan' => 'Gagal membuat kode undangan.'];
     }
-    $expires = date('Y-m-d H:i:s', time() + ($berlakuJam * 3600));
     $st = $pdo->prepare('
         INSERT INTO presensi_scan_undang (kode, label, created_by, expires_at, status)
         VALUES (:kode, :label, :by, :exp, \'aktif\')
@@ -135,7 +223,7 @@ function presensi_scan_undang_buat(PDO $pdo, string $label, int $createdBy, int 
 
     return [
         'ok' => true,
-        'pesan' => 'Undangan dibuat. Buka di HP yang akan dipakai scan.',
+        'pesan' => 'Undangan dibuat (berlaku ' . (string) ($expHitung['label'] ?? '') . '). Buka di HP yang akan dipakai scan.',
         'id' => $id,
         'kode' => $kode,
         'url' => $url,

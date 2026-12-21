@@ -1,0 +1,17 @@
+Cron tutup jendela presensi
+===========================
+
+Skrip: cron/presensi_tutup_jendela.php
+- Saat presensi_jendela_wajib=0 → no-op (aman).
+- Saat =1 → tutup sesi lewat batas + tulis ALPA hanya sesi ditutup.
+
+Pasang di Windows/XAMPP (setelah saklar jendela dihidupkan):
+1. Nyalakan saklar di /presensi/jendela.php
+2. Klik kanan setup-cron-presensi-jendela.bat → Run as administrator
+3. Task: PWA_NailulMuna_Presensi_Jendela (setiap 5 menit)
+
+Uji manual:
+  C:\xampp\php\php.exe C:\xampp\htdocs\pwa_nailulmuna\cron\presensi_tutup_jendela.php
+
+Hosting: jadwalkan CLI atau HTTP cron/presensi_tutup_jendela.php?key=...
+(kunci: app_settings.presensi_jendela_cron_key)

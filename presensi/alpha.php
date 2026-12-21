@@ -7,11 +7,13 @@ require_once __DIR__ . '/../helpers/akademik.php';
 require_once __DIR__ . '/../helpers/santri_izin_tetap.php';
 require_once __DIR__ . '/../helpers/presensi_admin.php';
 require_once __DIR__ . '/../helpers/presensi_jadwal.php';
+require_once __DIR__ . '/../helpers/sesi_presensi.php';
 require_once __DIR__ . '/../helpers/santri_operasional.php';
 require_once __DIR__ . '/../helpers/alpa_tier.php';
 require_once __DIR__ . '/../helpers/datetime_display.php';
 
 require_roles(['admin', 'pengurus']);
+// ACL path: presensi_admin (bukan cukup role saja)
 ensure_alpa_tier_tables($pdo);
 
 if (!table_exists($pdo, 'presensi')) {
@@ -42,6 +44,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         set_flash('error', 'Tingkatan "' . $tingkatan . '" tidak terdaftar di jadwal kegiatan ini pada tanggal ' . $tanggal . '. Tidak ada ALPA yang dibuat.');
         header('Location: ' . app_href('/presensi/alpha.php'));
         exit;
+    }
+
+    // Saklar jendela hidup: ALPA hanya untuk sesi yang sudah ditutup (selaras sesi_presensi_tulis_alpa_sesi_ditutup).
+    if (sesi_presensi_jendela_wajib($pdo) && !sesi_presensi_rekap_pakai_jam_jadwal($pdo, $tanggal)) {
+        $statusSesi = sesi_presensi_status_dari_peta(sesi_presensi_peta_status($pdo, $tanggal), $kegiatanId, $tingkatan);
+        if ($statusSesi !== 'ditutup') {
+            set_flash('error', $statusSesi === 'terbuka'
+                ? 'Jendela presensi untuk tingkatan "' . $tingkatan . '" pada tanggal ' . $tanggal . ' masih terbuka. Tutup sesinya dulu sebelum menandai ALPA. Tidak ada ALPA yang dibuat.'
+                : 'Sesi presensi tingkatan "' . $tingkatan . '" pada tanggal ' . $tanggal . ' belum dibuka petugas, jadi berstatus tidak tercatat, bukan ALPA. Tidak ada ALPA yang dibuat.');
+            header('Location: ' . app_href('/presensi/alpha.php'));
+            exit;
+        }
     }
 
     $hijri = akademik_hijri_ym_untuk_masehi($pdo, $tanggal);

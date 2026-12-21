@@ -6,6 +6,7 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../helpers/app.php';
 require_once __DIR__ . '/../helpers/sesi_presensi.php';
+require_once __DIR__ . '/../helpers/presensi_scan_perangkat.php';
 
 require_roles(['admin', 'pengurus', 'petugas_absensi']);
 
@@ -66,6 +67,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $siap = sesi_presensi_siap($pdo);
+if ($siap) {
+    sesi_presensi_ensure_mode_buka_column($pdo);
+}
+$hasModeBuka = $siap && column_exists($pdo, 'sesi_presensi', 'mode_buka');
 $slot = [];
 if ($siap) {
     $stmt = $pdo->prepare('
@@ -74,6 +79,7 @@ if ($siap) {
                COALESCE(u.nama, "") AS petugas_nama,
                s.id AS sesi_id, s.status AS sesi_status, s.dibuka_oleh_nama, s.dibuka_pada,
                s.pengganti, s.alasan_pengganti, s.batas_tutup, s.ditutup_pada, s.tutup_otomatis
+               ' . ($hasModeBuka ? ', s.mode_buka' : ', "Normal" AS mode_buka') . '
         FROM jadwal_kegiatan j
         INNER JOIN kegiatan k ON k.id = j.kegiatan_id AND k.is_active = 1
         LEFT JOIN users u ON u.id = j.petugas_user_id
@@ -102,8 +108,20 @@ $sekarang = time();
             Saklar jendela wajib mati: scan masih mengikuti jam jadwal.
         <?php endif; ?>
         PKPPS dan kegiatan khusus tetap mengikuti jamnya sendiri.
+        Petugas utama membuka lewat Multi Scan setelah jam mulai (WIB).
+        Buka manual Ketertiban di sini baru aktif mulai <strong>H+<?= (int) sesi_presensi_menit_buka_manual() ?></strong> menit, wajib isi alasan.
     </p>
-    <p class="mb-3"><a href="<?= htmlspecialchars(app_href('/presensi/scan.php')) ?>">Buka scan</a></p>
+    <p class="mb-3">
+        <a href="<?= htmlspecialchars(app_href('/presensi/scan.php')) ?>">Buka scan</a>
+        ·
+        <a href="<?= htmlspecialchars(app_href('/presensi/petugas.php')) ?>">Petugas &amp; Perangkat</a>
+    </p>
+
+    <?php
+    $matriksPadaHalamanPerangkat = false;
+    $matriksTampilkanLinkPerangkat = true;
+    require __DIR__ . '/_matriks_perangkat_pembuka.inc.php';
+    ?>
 
     <?php if (!$siap): ?>
         <div class="alert alert-warning">Tabel sesi belum ada. Jalankan migrasi 002 di ruang latihan.</div>
@@ -137,15 +155,25 @@ $sekarang = time();
                     $pertama = $anggota[0];
                     $bukaIds = [];
                     $tutupIds = [];
-                    $perluAlasanGrup = false;
+                    $belumJamMulaiGrup = false;
+                    $belumH10Grup = false;
+                    $pesanKunciGrup = '';
                     foreach ($anggota as $calon) {
                         $sid = (int) ($calon['sesi_id'] ?? 0);
                         $st = (string) ($calon['sesi_status'] ?? '');
                         if ($sid <= 0) {
-                            $bukaIds[] = (int) $calon['id'];
-                            $pid = (int) ($calon['petugas_user_id'] ?? 0);
-                            if ($pid > 0 && $pid !== $userId) {
-                                $perluAlasanGrup = true;
+                            $cekManual = sesi_presensi_boleh_buka_manual($tanggal, (string) ($calon['jam_mulai'] ?? ''));
+                            if (!empty($cekManual['ok'])) {
+                                $bukaIds[] = (int) $calon['id'];
+                            } else {
+                                if (sesi_presensi_sebelum_jam_mulai($tanggal, (string) ($calon['jam_mulai'] ?? ''))) {
+                                    $belumJamMulaiGrup = true;
+                                } else {
+                                    $belumH10Grup = true;
+                                }
+                                if ($pesanKunciGrup === '') {
+                                    $pesanKunciGrup = (string) ($cekManual['pesan'] ?? '');
+                                }
                             }
                         } elseif ($st === 'terbuka') {
                             $tutupIds[] = $sid;
@@ -157,16 +185,16 @@ $sekarang = time();
                             <div class="d-flex flex-wrap align-items-center gap-2">
                                 <strong><?= htmlspecialchars((string) $pertama['nama_kegiatan']) ?></strong>
                                 <span class="text-muted small"><?= htmlspecialchars(substr((string) $pertama['jam_mulai'], 0, 5)) ?>–<?= htmlspecialchars(substr((string) $pertama['jam_selesai'], 0, 5)) ?></span>
-                                <?php if (count($bukaIds) > 1): ?>
+                                <?php if ($bukaIds === [] && ($belumJamMulaiGrup || $belumH10Grup)): ?>
+                                    <span class="badge text-bg-secondary ms-auto"><?= htmlspecialchars($pesanKunciGrup !== '' ? $pesanKunciGrup : sesi_presensi_pesan_belum_jam_mulai((string) ($pertama['jam_mulai'] ?? ''))) ?></span>
+                                <?php elseif (count($bukaIds) > 1): ?>
                                     <form method="post" class="d-flex flex-wrap gap-1 ms-auto">
                                         <input type="hidden" name="action" value="buka_semua">
                                         <?php foreach ($bukaIds as $bid): ?>
                                             <input type="hidden" name="jadwal_kegiatan_id[]" value="<?= $bid ?>">
                                         <?php endforeach; ?>
-                                        <?php if ($perluAlasanGrup): ?>
-                                            <input type="text" name="alasan_pengganti" class="form-control form-control-sm" maxlength="255" required placeholder="Alasan pengganti">
-                                        <?php endif; ?>
-                                        <button type="submit" class="btn btn-success btn-sm">Buka semua tingkatan</button>
+                                        <input type="text" name="alasan_pengganti" class="form-control form-control-sm" maxlength="255" required placeholder="Alasan buka manual">
+                                        <button type="submit" class="btn btn-warning btn-sm">Buka manual semua</button>
                                     </form>
                                 <?php endif; ?>
                                 <?php if (count($tutupIds) > 1): ?>
@@ -188,9 +216,20 @@ $sekarang = time();
                     $batas = strtotime((string) ($baris['batas_tutup'] ?? ''));
                     $lewat = $status === 'terbuka' && $batas !== false && $sekarang > $batas;
                     $petugasId = (int) ($baris['petugas_user_id'] ?? 0);
-                    $perluAlasan = $petugasId > 0 && $petugasId !== $userId;
+                    $cekManualBaris = $sesiId <= 0
+                        ? sesi_presensi_boleh_buka_manual($tanggal, (string) ($baris['jam_mulai'] ?? ''))
+                        : ['ok' => false, 'pesan' => '', 'menit' => 0];
+                    $bolehManual = $sesiId <= 0 && !empty($cekManualBaris['ok']);
+                    $belumJamMulai = $sesiId <= 0 && sesi_presensi_sebelum_jam_mulai($tanggal, (string) ($baris['jam_mulai'] ?? ''));
+                    $modeBuka = trim((string) ($baris['mode_buka'] ?? ''));
                     if ($sesiId <= 0) {
-                        $label = 'Tidak tercatat';
+                        if ($belumJamMulai) {
+                            $label = 'Belum jam mulai';
+                        } elseif (!$bolehManual) {
+                            $label = 'Menunggu H+' . sesi_presensi_menit_buka_manual();
+                        } else {
+                            $label = 'Siap buka manual';
+                        }
                     } elseif ($lewat) {
                         $label = 'Lewat batas';
                     } elseif ($status === 'terbuka') {
@@ -206,12 +245,16 @@ $sekarang = time();
                         <td><?= $petugasId > 0 ? htmlspecialchars((string) $baris['petugas_nama']) : '—' ?></td>
                         <td>
                             <div><?= htmlspecialchars($label) ?></div>
+                            <?php if ($sesiId <= 0 && !$bolehManual): ?>
+                                <div class="small text-muted"><?= htmlspecialchars((string) ($cekManualBaris['pesan'] ?? sesi_presensi_pesan_belum_jam_mulai((string) ($baris['jam_mulai'] ?? '')))) ?></div>
+                            <?php endif; ?>
                             <?php if ($sesiId > 0): ?>
                                 <div class="small text-muted">
-                                    Dibuka <?= htmlspecialchars((string) ($baris['dibuka_oleh_nama'] ?? '')) ?>
-                                    <?= htmlspecialchars(substr((string) ($baris['dibuka_pada'] ?? ''), 11, 5)) ?>
-                                    <?php if ((int) ($baris['pengganti'] ?? 0) === 1): ?>
-                                        · pengganti: <?= htmlspecialchars((string) ($baris['alasan_pengganti'] ?? '')) ?>
+                                    <?= htmlspecialchars($modeBuka !== '' ? $modeBuka : 'Normal') ?>
+                                    · <?= htmlspecialchars((string) ($baris['dibuka_oleh_nama'] ?? '')) ?>
+                                    · <?= htmlspecialchars(substr((string) ($baris['dibuka_pada'] ?? ''), 11, 5)) ?> WIB
+                                    <?php if (trim((string) ($baris['alasan_pengganti'] ?? '')) !== ''): ?>
+                                        · alasan: <?= htmlspecialchars((string) ($baris['alasan_pengganti'] ?? '')) ?>
                                     <?php endif; ?>
                                     <?php if ($status === 'terbuka' || $lewat): ?>
                                         · batas <?= htmlspecialchars(substr((string) ($baris['batas_tutup'] ?? ''), 11, 5)) ?>
@@ -220,15 +263,17 @@ $sekarang = time();
                             <?php endif; ?>
                         </td>
                         <td class="text-end">
-                            <?php if ($sesiId <= 0): ?>
+                            <?php if ($bolehManual): ?>
                                 <form method="post" class="d-flex flex-column gap-1">
                                     <input type="hidden" name="action" value="buka">
                                     <input type="hidden" name="jadwal_kegiatan_id" value="<?= (int) $baris['id'] ?>">
-                                    <?php if ($perluAlasan): ?>
-                                        <input type="text" name="alasan_pengganti" class="form-control form-control-sm" maxlength="255" required placeholder="Alasan pengganti">
-                                    <?php endif; ?>
-                                    <button type="submit" class="btn btn-success btn-sm">Buka</button>
+                                    <input type="text" name="alasan_pengganti" class="form-control form-control-sm" maxlength="255" required placeholder="Alasan buka manual">
+                                    <button type="submit" class="btn btn-warning btn-sm">Buka Manual</button>
                                 </form>
+                            <?php elseif ($sesiId <= 0): ?>
+                                <button type="button" class="btn btn-secondary btn-sm" disabled title="<?= htmlspecialchars((string) ($cekManualBaris['pesan'] ?? '')) ?>">
+                                    <?= $belumJamMulai ? 'Belum waktunya' : 'Terkunci H+' . sesi_presensi_menit_buka_manual() ?>
+                                </button>
                             <?php elseif ($status === 'terbuka'): ?>
                                 <form method="post">
                                     <input type="hidden" name="action" value="tutup">

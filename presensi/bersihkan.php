@@ -8,8 +8,9 @@ require_once __DIR__ . '/../helpers/app.php';
 require_once __DIR__ . '/../helpers/presensi_admin.php';
 
 require_roles(['admin', 'pengurus']);
-if (!user_can_hapus_presensi_admin()) {
-    set_flash('error', 'Hanya admin / super admin yang dapat menghapus presensi bermasalah.');
+// ACL path: presensi_admin
+if (!user_can_hapus_presensi_admin() && !user_can_access_permission_key('presensi_admin')) {
+    set_flash('error', 'Hanya admin / super admin atau petugas dengan izin admin presensi yang dapat menghapus data bermasalah.');
     header('Location: ' . app_href('/presensi/scan.php'));
     exit;
 }

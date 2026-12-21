@@ -8,7 +8,7 @@ require_once __DIR__ . '/../helpers/app.php';
 require_once __DIR__ . '/../helpers/app_vendor.php';
 require_once __DIR__ . '/../helpers/presensi_scan_perangkat.php';
 
-require_roles(['admin']);
+require_roles(['admin', 'pengurus']);
 
 presensi_scan_perangkat_ensure_schema($pdo);
 
@@ -25,11 +25,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ? 'Saklar hidup: scan absensi hanya dari HP terdaftar.'
             : 'Saklar mati: scan absensi diterima tanpa token perangkat.');
     } elseif ($aksi === 'buat_undang') {
+        $satuan = strtolower(trim((string) ($_POST['berlaku_satuan'] ?? 'jam')));
+        if (!in_array($satuan, ['jam', 'hari', 'bulan'], true)) {
+            $satuan = 'jam';
+        }
+        // Kompatibel form lama: berlaku_jam → angka + satuan jam
+        $jumlah = (int) ($_POST['berlaku_jumlah'] ?? $_POST['berlaku_jam'] ?? ($satuan === 'bulan' ? 1 : 24));
         $hasil = presensi_scan_undang_buat(
             $pdo,
             (string) ($_POST['label'] ?? ''),
             $userId,
-            (int) ($_POST['berlaku_jam'] ?? 24)
+            $jumlah,
+            $satuan
         );
         if ($hasil['ok']) {
             $undangBaru = $hasil;
@@ -64,6 +71,13 @@ require_once __DIR__ . '/../includes/header.php';
         saat saklar hidup, hanya HP terdaftar yang boleh mencatat absensi.
     </p>
 
+    <?php
+    $matriksPerangkatAktif = $perangkatAktif;
+    $matriksPadaHalamanPerangkat = true;
+    $matriksTampilkanLinkPerangkat = false;
+    require __DIR__ . '/_matriks_perangkat_pembuka.inc.php';
+    ?>
+
     <form method="post" class="border rounded p-3 mb-4 bg-light">
         <input type="hidden" name="action" value="simpan_saklar">
         <input type="hidden" name="presensi_scan_perangkat_wajib" value="0">
@@ -89,14 +103,48 @@ require_once __DIR__ . '/../includes/header.php';
                 <label class="form-label small mb-0" for="label-perangkat">Label (mis. HP Pak Ahmad)</label>
                 <input type="text" class="form-control form-control-sm" id="label-perangkat" name="label" required maxlength="160">
             </div>
-            <div class="col-md-3">
-                <label class="form-label small mb-0" for="berlaku-jam">Berlaku (jam)</label>
-                <input type="number" class="form-control form-control-sm" id="berlaku-jam" name="berlaku_jam" value="24" min="1" max="168">
+            <div class="col-6 col-md-2">
+                <label class="form-label small mb-0" for="berlaku-jumlah">Berlaku</label>
+                <input type="number" class="form-control form-control-sm" id="berlaku-jumlah" name="berlaku_jumlah" value="1" min="1" max="24">
             </div>
-            <div class="col-md-3">
+            <div class="col-6 col-md-2">
+                <label class="form-label small mb-0" for="berlaku-satuan">Satuan</label>
+                <select class="form-select form-select-sm" id="berlaku-satuan" name="berlaku_satuan">
+                    <option value="jam">Jam</option>
+                    <option value="hari">Hari</option>
+                    <option value="bulan" selected>Bulan</option>
+                </select>
+            </div>
+            <div class="col-md-2">
                 <button type="submit" class="btn btn-sm btn-success w-100">Buat tautan</button>
             </div>
         </form>
+        <p class="small text-muted mt-2 mb-0">Token undangan bisa dihitung per jam, hari, atau bulan (mis. 1–24 bulan).</p>
+        <script>
+        (function () {
+            var jumlah = document.getElementById('berlaku-jumlah');
+            var satuan = document.getElementById('berlaku-satuan');
+            if (!jumlah || !satuan) return;
+            function syncMax() {
+                var s = satuan.value;
+                if (s === 'bulan') {
+                    jumlah.max = '24';
+                    if (parseInt(jumlah.value, 10) > 24) jumlah.value = '1';
+                    if (!jumlah.value) jumlah.value = '1';
+                } else if (s === 'hari') {
+                    jumlah.max = '365';
+                    if (parseInt(jumlah.value, 10) > 365) jumlah.value = '7';
+                    if (!jumlah.value) jumlah.value = '7';
+                } else {
+                    jumlah.max = '720';
+                    if (parseInt(jumlah.value, 10) > 720) jumlah.value = '24';
+                    if (!jumlah.value) jumlah.value = '24';
+                }
+            }
+            satuan.addEventListener('change', syncMax);
+            syncMax();
+        })();
+        </script>
 
         <?php if (is_array($undangBaru) && !empty($undangBaru['url'])): ?>
             <div class="alert alert-success mt-3 mb-0">

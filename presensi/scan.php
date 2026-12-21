@@ -180,6 +180,7 @@ $canBersihkanPresensi = !$pbPortalScan && user_can_hapus_presensi_admin();
 
     <?php require __DIR__ . '/../includes/partials/presensi_scan_timer_strip.php'; ?>
 
+    <input type="hidden" id="presensi-scan-device-redeem-url" value="<?= htmlspecialchars(app_href('/api/presensi/daftar_perangkat_redeem.php')) ?>">
     <form method="post" id="form-scan-presensi" class="visually-hidden">
         <input type="text" id="kode_qr" name="kode_qr" required readonly>
         <input type="hidden" name="scan_source" id="scan_source" value="camera">
@@ -284,19 +285,57 @@ $canBersihkanPresensi = !$pbPortalScan && user_can_hapus_presensi_admin();
         }
     }
 
+    function afterScanUi(code) {
+        if (scanner && typeof scanner.holdUntilCodeGone === 'function') {
+            scanner.holdUntilCodeGone(code);
+        } else if (scanner && typeof scanner.resetScanState === 'function') {
+            scanner.resetScanState();
+        }
+    }
+
     function submitScan(code) {
         if (submitting) {
             return;
         }
+
+        // QR undangan perangkat → redeem whitelist di HP ini, bukan absensi.
+        if (window.PresensiScanDevice && typeof PresensiScanDevice.parseInviteCode === 'function'
+            && PresensiScanDevice.parseInviteCode(code)) {
+            if (!navigator.onLine) {
+                if (window.PresensiScanFeedback) {
+                    PresensiScanFeedback.show('warning', 'Daftar perangkat membutuhkan koneksi internet.');
+                }
+                afterScanUi(code);
+                return;
+            }
+            submitting = true;
+            if (window.PresensiScanFeedback) {
+                PresensiScanFeedback.show('info', 'Undangan perangkat terbaca, mendaftarkan HP…');
+            }
+            PresensiScanDevice.tryRedeemInvite(code).then(function (res) {
+                submitting = false;
+                if (window.PresensiScanFeedback) {
+                    PresensiScanFeedback.show(
+                        res && res.ok ? 'success' : 'warning',
+                        (res && res.message) || 'Gagal mendaftarkan perangkat.'
+                    );
+                }
+                ensureDeviceTokenField();
+                afterScanUi(code);
+            }).catch(function () {
+                submitting = false;
+                afterScanUi(code);
+            });
+            return;
+        }
+
         input.value = code;
         document.getElementById('scan_source').value = 'camera';
         stampScanClientTime();
         ensureDeviceTokenField();
         if (window.PondokOfflineSync && PondokOfflineSync.handleFormSubmit(form, { label: 'Scan: ' + code })) {
             submitting = false;
-            if (scanner && typeof scanner.resetScanState === 'function') {
-                scanner.resetScanState();
-            }
+            afterScanUi(code);
             return;
         }
         submitting = true;
@@ -332,9 +371,7 @@ $canBersihkanPresensi = !$pbPortalScan && user_can_hapus_presensi_admin();
             if (window.PresensiScanFeedback) {
                 PresensiScanFeedback.show(type, msg);
             }
-            if (scanner && typeof scanner.resetScanState === 'function') {
-                scanner.resetScanState();
-            }
+            afterScanUi(code);
         }).catch(function () {
             submitting = false;
             form.submit();
