@@ -22,3 +22,18 @@ uploads/*
 !uploads/logos/.gitkeep
 !uploads/stempel/.gitkeep
 !uploads/profiles/.gitkeep
+
+# Artefak lokal UAT / diag / tes — jangan ikut rilis
+scripts/_out_*.txt
+scripts/_uat_*.php
+scripts/_uat_*_result.json
+scripts/_diag_*.php
+scripts/_diag_*.json
+scripts/_cek_*.php
+!scripts/_cek_saklar_jendela.php
+scripts/_siapkan_*.php
+scripts/_bersihkan_*.php
+scripts/_test_*.php
+scripts/_test_out.txt
+scripts/data_uji_alpa.php
+presensi/UAT_RAKS_MINGGU2.txt
