@@ -644,116 +644,161 @@ require_once __DIR__ . '/../includes/header.php';
         $permCount = count($selected);
         $permTotal = count($permissionOptions);
         ?>
+        <?php
+        $groupTone = [
+            'umum' => 'tone-slate',
+            'santri' => 'tone-rose',
+            'ketertiban' => 'tone-emerald',
+            'perizinan_bidang' => 'tone-amber',
+            'kesehatan' => 'tone-cyan',
+            'kajian' => 'tone-indigo',
+            'pkpps_modul' => 'tone-orange',
+            'keuangan' => 'tone-blue',
+            'rekap' => 'tone-violet',
+            'pengaturan' => 'tone-gray',
+        ];
+        $groupOpenDefault = ['umum', 'santri', 'ketertiban'];
+        ?>
         <div class="modal fade modal-perm-access" id="accessUserModal<?= $uid ?>" tabindex="-1" aria-hidden="true">
-            <div class="modal-dialog modal-dialog-centered modal-xl modal-fullscreen-md-down">
+            <div class="modal-dialog modal-dialog-centered modal-lg modal-fullscreen-md-down">
                 <div class="modal-content">
                     <form method="post" class="perm-form">
                         <input type="hidden" name="action" value="save_access">
                         <input type="hidden" name="target_user_id" value="<?= $uid ?>">
-                        <div class="modal-header">
-                            <h5 class="modal-title">Atur akses: <?= htmlspecialchars($u['nama']) ?></h5>
+                        <div class="modal-header border-0 pb-0">
+                            <div class="perm-access-identity w-100 pe-4">
+                                <div class="d-flex flex-wrap align-items-start justify-content-between gap-2">
+                                    <div>
+                                        <p class="text-uppercase text-muted small mb-1 fw-semibold" style="letter-spacing:.04em">Atur hak akses</p>
+                                        <h5 class="modal-title mb-1"><?= htmlspecialchars((string) $u['nama']) ?></h5>
+                                        <div class="d-flex flex-wrap align-items-center gap-2 small">
+                                            <span class="font-monospace text-muted"><?= htmlspecialchars((string) $u['username']) ?></span>
+                                            <span class="badge text-bg-light text-dark border"><?= htmlspecialchars(user_role_label($rolev)) ?></span>
+                                        </div>
+                                    </div>
+                                    <div class="perm-count-pill text-end">
+                                        <div class="small text-muted">Terpilih</div>
+                                        <div class="fs-5 fw-semibold lh-1">
+                                            <span class="perm-count-label"><?= $permCount ?></span>
+                                            <span class="text-muted fw-normal fs-6"> dari <?= $permTotal ?> fitur</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
                             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
                         </div>
-                        <div class="modal-body">
+                        <div class="modal-body pt-2">
                             <div class="perm-access-toolbar">
-                                <p class="small text-muted mb-2">
-                                    <span class="font-monospace"><?= htmlspecialchars($u['username']) ?></span>
-                                    · role <span class="badge text-bg-light text-dark border"><?= htmlspecialchars(user_role_label($rolev)) ?></span>
-                                    · <span class="perm-count-label"><?= $permCount ?></span> dari <?= $permTotal ?> fitur aktif
-                                </p>
-                                <div class="d-flex flex-wrap align-items-center gap-2">
-                                    <button type="button" class="btn btn-outline-secondary btn-sm perm-check-all">Centang semua</button>
-                                    <button type="button" class="btn btn-outline-secondary btn-sm perm-uncheck-all">Kosongkan</button>
-                                    <span class="text-muted small mx-1 d-none d-sm-inline">|</span>
-                                    <button type="button" class="btn btn-outline-dark btn-sm perm-scroll-up" title="Geser ke atas" aria-label="Geser daftar ke atas">
-                                        <i class="fa-solid fa-chevron-up"></i> Atas
-                                    </button>
-                                    <button type="button" class="btn btn-outline-dark btn-sm perm-scroll-down" title="Geser ke bawah" aria-label="Geser daftar ke bawah">
-                                        <i class="fa-solid fa-chevron-down"></i> Bawah
-                                    </button>
+                                <div class="mb-2">
+                                    <label class="visually-hidden" for="perm-search-<?= $uid ?>">Cari fitur</label>
+                                    <div class="input-group input-group-sm">
+                                        <span class="input-group-text bg-white"><i class="fa-solid fa-magnifying-glass text-muted"></i></span>
+                                        <input type="search" class="form-control perm-search-input" id="perm-search-<?= $uid ?>"
+                                               placeholder="Cari nama fitur atau bagian..." autocomplete="off">
+                                    </div>
                                 </div>
-                                <div class="perm-access-jump" role="navigation" aria-label="Lompat ke bagian">
-                                    <span class="small text-muted align-self-center me-1">Bagian:</span>
-                                    <?php foreach ($permissionGroups as $jumpId => $jumpGroup): ?>
-                                        <button type="button" class="btn btn-outline-secondary btn-sm perm-jump-group"
-                                                data-jump-group="<?= htmlspecialchars($jumpId) ?>"
-                                                title="<?= htmlspecialchars((string) $jumpGroup['label']) ?>">
-                                            <?= htmlspecialchars($jumpId === 'keuangan' ? 'Keuangan' : mb_substr((string) $jumpGroup['label'], 0, 18)) ?>
-                                        </button>
-                                    <?php endforeach; ?>
+                                <div class="perm-preset-bar mb-2" role="group" aria-label="Preset jabatan cepat">
+                                    <div class="small text-muted mb-1 fw-semibold">Preset jabatan sekali klik</div>
+                                    <div class="d-flex flex-wrap gap-1">
+                                        <button type="button" class="btn btn-sm btn-outline-danger perm-preset-jabatan" data-preset="jabatan_admin_kartu_qr">Admin Kartu &amp; QR Santri</button>
+                                        <button type="button" class="btn btn-sm btn-outline-success perm-preset-jabatan" data-preset="jabatan_koordinator_ketertiban">Koordinator Ketertiban</button>
+                                        <button type="button" class="btn btn-sm btn-outline-success perm-preset-jabatan" data-preset="jabatan_awan_ketertiban">A'wan / Petugas Ketertiban</button>
+                                        <button type="button" class="btn btn-sm btn-outline-info perm-preset-jabatan" data-preset="jabatan_koordinator_kesehatan">Koordinator Kesehatan</button>
+                                        <button type="button" class="btn btn-sm btn-outline-info perm-preset-jabatan" data-preset="jabatan_awan_kesehatan">A'wan Kesehatan</button>
+                                        <button type="button" class="btn btn-sm btn-outline-primary perm-preset-jabatan" data-preset="jabatan_bendahara">Bendahara &amp; SIPNa</button>
+                                        <button type="button" class="btn btn-sm btn-outline-dark perm-preset-jabatan" data-preset="jabatan_admin_operasional">Admin Operasional</button>
+                                    </div>
+                                </div>
+                                <div class="d-flex flex-wrap gap-1">
+                                    <button type="button" class="btn btn-light btn-sm border perm-expand-all">Buka Semua Grup</button>
+                                    <button type="button" class="btn btn-light btn-sm border perm-collapse-all">Tutup Semua Grup</button>
+                                    <button type="button" class="btn btn-outline-secondary btn-sm perm-check-all">Pilih Semua</button>
+                                    <button type="button" class="btn btn-outline-secondary btn-sm perm-uncheck-all">Kosongkan Semua</button>
                                 </div>
                             </div>
                             <div class="perm-access-scroll-wrap">
-                                <div class="perm-access-scroll-fab">
-                                    <button type="button" class="btn btn-light btn-sm perm-scroll-up" title="Ke atas" aria-label="Ke atas">
-                                        <i class="fa-solid fa-chevron-up"></i>
-                                    </button>
-                                    <button type="button" class="btn btn-light btn-sm perm-scroll-down" title="Ke bawah" aria-label="Ke bawah">
-                                        <i class="fa-solid fa-chevron-down"></i>
-                                    </button>
-                                </div>
-                                <div class="perm-access-scroll" tabindex="0" aria-label="Daftar hak akses, geser atas bawah">
-                            <?php foreach ($permissionGroups as $groupId => $group):
-                                $isKeuanganGroup = $groupId === 'keuangan';
-                                $isPkppsGroup = $groupId === 'pkpps_modul';
-                                $isKajianGroup = $groupId === 'kajian';
-                                $isJamaahGroup = $groupId === 'jamaah';
-                            ?>
-                                <div class="perm-group border rounded mb-3 p-2<?= $isKeuanganGroup ? ' border-primary border-2 bg-primary bg-opacity-10' : '' ?><?= $isPkppsGroup ? ' border-warning border-2 bg-warning bg-opacity-10' : '' ?><?= $isKajianGroup ? ' border-info border-2 bg-info bg-opacity-10' : '' ?><?= $isJamaahGroup ? ' border-success border-2 bg-success bg-opacity-10' : '' ?>"
-                                     id="perm-group-<?= htmlspecialchars($groupId) ?>-<?= $uid ?>"
-                                     data-group="<?= htmlspecialchars($groupId) ?>">
-                                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-                                        <h6 class="mb-0 fw-semibold<?= $isKeuanganGroup ? ' text-primary' : '' ?><?= $isPkppsGroup ? ' text-warning-emphasis' : '' ?><?= $isKajianGroup ? ' text-info-emphasis' : '' ?><?= $isJamaahGroup ? ' text-success-emphasis' : '' ?>">
-                                            <?php if ($isKeuanganGroup): ?><i class="fa-solid fa-wallet me-1"></i><?php endif; ?>
-                                            <?php if ($isPkppsGroup): ?><i class="fa-solid fa-graduation-cap me-1"></i><?php endif; ?>
-                                            <?php if ($isKajianGroup): ?><i class="fa-solid fa-book-open me-1"></i><?php endif; ?>
-                                            <?php if ($isJamaahGroup): ?><i class="fa-solid fa-people-group me-1"></i><?php endif; ?>
-                                            <?= htmlspecialchars((string) $group['label']) ?>
-                                        </h6>
-                                        <div class="d-flex flex-wrap gap-1">
-                                            <?php if ($isKeuanganGroup): ?>
-                                                <button type="button" class="btn btn-primary btn-sm perm-preset" data-preset="keuangan_semua">Semua keuangan</button>
-                                                <button type="button" class="btn btn-outline-primary btn-sm perm-preset" data-preset="keuangan_operasional">Operasional keuangan</button>
-                                                <button type="button" class="btn btn-outline-primary btn-sm perm-preset" data-preset="keuangan_laporan_saja">Laporan saja</button>
-                                            <?php endif; ?>
-                                            <?php if ($isPkppsGroup): ?>
-                                                <button type="button" class="btn btn-warning btn-sm perm-preset" data-preset="pkpps_semua">Semua PKPPS</button>
-                                            <?php endif; ?>
-                                            <?php if ($isKajianGroup): ?>
-                                                <button type="button" class="btn btn-info btn-sm perm-preset" data-preset="kajian_semua">Semua kajian</button>
-                                            <?php endif; ?>
-                                            <?php if ($isJamaahGroup): ?>
-                                                <button type="button" class="btn btn-success btn-sm perm-preset" data-preset="jamaah_semua">Semua jama'ah</button>
-                                            <?php endif; ?>
-                                            <button type="button" class="btn btn-outline-secondary btn-sm perm-group-check" data-group="<?= htmlspecialchars($groupId) ?>">Semua</button>
-                                            <button type="button" class="btn btn-outline-secondary btn-sm perm-group-uncheck" data-group="<?= htmlspecialchars($groupId) ?>">Kosong</button>
-                                        </div>
-                                    </div>
-                                    <div class="row g-2">
-                                        <?php foreach ($group['permissions'] as $key => $label):
-                                            $submenus = user_permission_submenus_for_key((string) $key);
+                                <div class="perm-access-scroll" tabindex="0" aria-label="Daftar hak akses menurun">
+                                    <div class="perm-accordion-list">
+                                    <?php foreach ($permissionGroups as $groupId => $group):
+                                        $tone = $groupTone[$groupId] ?? 'tone-slate';
+                                        $groupKeys = array_keys($group['permissions']);
+                                        $groupTotal = count($groupKeys);
+                                        $groupChecked = 0;
+                                        foreach ($groupKeys as $gk) {
+                                            if (in_array($gk, $selected, true)) {
+                                                $groupChecked++;
+                                            }
+                                        }
+                                        $isOpen = in_array($groupId, $groupOpenDefault, true) || $groupChecked > 0;
+                                        $collapseId = 'perm-collapse-' . $groupId . '-' . $uid;
                                         ?>
-                                            <div class="col-md-6">
-                                                <div class="form-check perm-check-block">
-                                                    <input class="form-check-input perm-checkbox" type="checkbox" name="permissions[]" value="<?= htmlspecialchars($key) ?>" id="perm_<?= $uid ?>_<?= htmlspecialchars($key) ?>" data-group="<?= htmlspecialchars($groupId) ?>" <?= in_array($key, $selected, true) ? 'checked' : '' ?>>
-                                                    <label class="form-check-label small fw-semibold" for="perm_<?= $uid ?>_<?= htmlspecialchars($key) ?>"><?= htmlspecialchars((string) $label) ?></label>
-                                                    <?php if ($submenus !== []): ?>
-                                                        <ul class="perm-submenu-list mb-0 mt-1 ps-3">
-                                                            <?php foreach ($submenus as $sm): ?>
-                                                                <li class="small text-muted">
-                                                                    <i class="fa-solid fa-angle-right me-1 opacity-50"></i>
-                                                                    <?= htmlspecialchars((string) ($sm['label'] ?? '')) ?>
-                                                                    <span class="font-monospace opacity-75"><?= htmlspecialchars((string) ($sm['path'] ?? '')) ?></span>
-                                                                </li>
-                                                            <?php endforeach; ?>
-                                                        </ul>
-                                                    <?php endif; ?>
+                                        <section class="perm-group perm-accordion-group <?= htmlspecialchars($tone) ?><?= $isOpen ? ' is-open' : '' ?>"
+                                                 id="perm-group-<?= htmlspecialchars($groupId) ?>-<?= $uid ?>"
+                                                 data-group="<?= htmlspecialchars($groupId) ?>">
+                                            <div class="perm-accordion-head">
+                                                <button type="button" class="perm-accordion-toggle"
+                                                        aria-expanded="<?= $isOpen ? 'true' : 'false' ?>"
+                                                        aria-controls="<?= htmlspecialchars($collapseId) ?>"
+                                                        data-bs-toggle="collapse"
+                                                        data-bs-target="#<?= htmlspecialchars($collapseId) ?>">
+                                                    <span class="perm-accordion-chevron" aria-hidden="true"><i class="fa-solid fa-chevron-down"></i></span>
+                                                    <span class="perm-accordion-title"><?= htmlspecialchars((string) $group['label']) ?></span>
+                                                    <span class="badge perm-group-count" data-group-count="<?= htmlspecialchars($groupId) ?>">
+                                                        <span class="perm-group-checked"><?= $groupChecked ?></span> / <?= $groupTotal ?> aktif
+                                                    </span>
+                                                </button>
+                                                <button type="button" class="btn btn-sm btn-light border perm-group-check" data-group="<?= htmlspecialchars($groupId) ?>">
+                                                    Centang Semua Bagian Ini
+                                                </button>
+                                            </div>
+                                            <div id="<?= htmlspecialchars($collapseId) ?>" class="collapse<?= $isOpen ? ' show' : '' ?> perm-accordion-body-wrap">
+                                                <div class="perm-accordion-body">
+                                                    <?php foreach ($group['permissions'] as $key => $label):
+                                                        $ui = user_permission_ui_item((string) $key, (string) $label);
+                                                        $searchBlob = mb_strtolower($ui['title'] . ' ' . $ui['hint'] . ' ' . $key . ' ' . $label . ' ' . $group['label']);
+                                                        $badgeSensitif = false;
+                                                        $badgeKoord = false;
+                                                        foreach ($ui['badges'] as $badge) {
+                                                            if (($badge['kind'] ?? '') === 'sensitif') {
+                                                                $badgeSensitif = true;
+                                                            }
+                                                            if (($badge['kind'] ?? '') === 'koordinator') {
+                                                                $badgeKoord = true;
+                                                            }
+                                                        }
+                                                        ?>
+                                                        <label class="perm-item<?= in_array($key, $selected, true) ? ' is-checked' : '' ?>"
+                                                               data-perm-search="<?= htmlspecialchars($searchBlob) ?>"
+                                                               for="perm_<?= $uid ?>_<?= htmlspecialchars($key) ?>">
+                                                            <span class="perm-item__check">
+                                                                <input class="form-check-input perm-checkbox" type="checkbox"
+                                                                       name="permissions[]"
+                                                                       value="<?= htmlspecialchars($key) ?>"
+                                                                       id="perm_<?= $uid ?>_<?= htmlspecialchars($key) ?>"
+                                                                       data-group="<?= htmlspecialchars($groupId) ?>"
+                                                                       <?= in_array($key, $selected, true) ? 'checked' : '' ?>>
+                                                            </span>
+                                                            <span class="perm-item__main">
+                                                                <span class="perm-item__title"><?= htmlspecialchars($ui['title']) ?></span>
+                                                                <span class="perm-item__hint"><?= htmlspecialchars($ui['hint']) ?></span>
+                                                            </span>
+                                                            <span class="perm-item__meta">
+                                                                <?php if ($badgeSensitif): ?>
+                                                                    <span class="badge perm-badge-sensitif">SENSITIF</span>
+                                                                <?php endif; ?>
+                                                                <?php if ($badgeKoord): ?>
+                                                                    <span class="badge perm-badge-koordinator">KOORDINATOR</span>
+                                                                <?php endif; ?>
+                                                                <span class="perm-item__key"><?= htmlspecialchars($key) ?></span>
+                                                            </span>
+                                                        </label>
+                                                    <?php endforeach; ?>
                                                 </div>
                                             </div>
-                                        <?php endforeach; ?>
+                                        </section>
+                                    <?php endforeach; ?>
                                     </div>
-                                </div>
-                            <?php endforeach; ?>
+                                    <p class="perm-search-empty text-muted small text-center py-4 d-none mb-0">Tidak ada fitur yang cocok dengan pencarian.</p>
                                 </div>
                             </div>
                         </div>
@@ -770,10 +815,33 @@ require_once __DIR__ . '/../includes/header.php';
 
 <script>
     (function () {
+        function syncItemCheckedClass(checkbox) {
+            const row = checkbox.closest('.perm-item');
+            if (row) {
+                row.classList.toggle('is-checked', checkbox.checked);
+            }
+        }
+
+        function updateGroupCounts(form) {
+            form.querySelectorAll('.perm-accordion-group').forEach(function (group) {
+                const g = group.getAttribute('data-group');
+                const boxes = form.querySelectorAll('.perm-checkbox[data-group="' + g + '"]');
+                let checked = 0;
+                boxes.forEach(function (c) {
+                    if (c.checked) checked += 1;
+                });
+                const el = group.querySelector('.perm-group-checked');
+                if (el) el.textContent = String(checked);
+            });
+        }
+
         function updatePermCount(form) {
             const label = form.querySelector('.perm-count-label');
-            if (!label) return;
-            label.textContent = String(form.querySelectorAll('.perm-checkbox:checked').length);
+            if (label) {
+                label.textContent = String(form.querySelectorAll('.perm-checkbox:checked').length);
+            }
+            form.querySelectorAll('.perm-checkbox').forEach(syncItemCheckedClass);
+            updateGroupCounts(form);
         }
 
         function permScrollEl(form) {
@@ -791,28 +859,129 @@ require_once __DIR__ . '/../includes/header.php';
             if (!scroll || !groupId) return;
             const block = scroll.querySelector('.perm-group[data-group="' + groupId + '"]');
             if (!block) return;
+            const body = block.querySelector('.perm-accordion-body-wrap');
+            if (body && typeof bootstrap !== 'undefined' && !body.classList.contains('show')) {
+                bootstrap.Collapse.getOrCreateInstance(body, { toggle: false }).show();
+            }
             const scrollRect = scroll.getBoundingClientRect();
             const blockRect = block.getBoundingClientRect();
             scroll.scrollTop += blockRect.top - scrollRect.top - 8;
+        }
+
+        function setGroupOpenState(group, open) {
+            group.classList.toggle('is-open', open);
+            const toggle = group.querySelector('.perm-accordion-toggle');
+            if (toggle) toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        }
+
+        function expandAllGroups(form) {
+            form.querySelectorAll('.perm-accordion-group').forEach(function (group) {
+                const body = group.querySelector('.perm-accordion-body-wrap');
+                if (body && typeof bootstrap !== 'undefined') {
+                    bootstrap.Collapse.getOrCreateInstance(body, { toggle: false }).show();
+                } else if (body) {
+                    body.classList.add('show');
+                }
+                setGroupOpenState(group, true);
+            });
+        }
+
+        function collapseAllGroups(form) {
+            form.querySelectorAll('.perm-accordion-group').forEach(function (group) {
+                const body = group.querySelector('.perm-accordion-body-wrap');
+                if (body && typeof bootstrap !== 'undefined') {
+                    bootstrap.Collapse.getOrCreateInstance(body, { toggle: false }).hide();
+                } else if (body) {
+                    body.classList.remove('show');
+                }
+                setGroupOpenState(group, false);
+            });
+        }
+
+        function filterPermItems(form, query) {
+            const q = String(query || '').trim().toLowerCase();
+            const emptyEl = form.querySelector('.perm-search-empty');
+            let visibleItems = 0;
+            form.querySelectorAll('.perm-accordion-group').forEach(function (group) {
+                let groupVisible = 0;
+                group.querySelectorAll('.perm-item').forEach(function (item) {
+                    const blob = item.getAttribute('data-perm-search') || '';
+                    const show = q === '' || blob.indexOf(q) !== -1;
+                    item.classList.toggle('is-perm-hidden', !show);
+                    if (show) {
+                        groupVisible += 1;
+                        visibleItems += 1;
+                    }
+                });
+                group.classList.toggle('is-perm-hidden', groupVisible === 0);
+                if (q !== '' && groupVisible > 0) {
+                    const body = group.querySelector('.perm-accordion-body-wrap');
+                    if (body && typeof bootstrap !== 'undefined') {
+                        bootstrap.Collapse.getOrCreateInstance(body, { toggle: false }).show();
+                    } else if (body) {
+                        body.classList.add('show');
+                    }
+                    setGroupOpenState(group, true);
+                }
+            });
+            if (emptyEl) {
+                emptyEl.classList.toggle('d-none', visibleItems > 0 || q === '');
+            }
         }
 
         document.querySelectorAll('.perm-form').forEach(function (form) {
             const checks = form.querySelectorAll('.perm-checkbox');
             const checkAll = form.querySelector('.perm-check-all');
             const uncheckAll = form.querySelector('.perm-uncheck-all');
+            const expandAll = form.querySelector('.perm-expand-all');
+            const collapseAll = form.querySelector('.perm-collapse-all');
+            const searchInput = form.querySelector('.perm-search-input');
             const scrollStep = 220;
 
-            form.querySelectorAll('.perm-scroll-up').forEach(function (btn) {
-                btn.addEventListener('click', function () { permScrollBy(form, -scrollStep); });
-            });
-            form.querySelectorAll('.perm-scroll-down').forEach(function (btn) {
-                btn.addEventListener('click', function () { permScrollBy(form, scrollStep); });
-            });
-            form.querySelectorAll('.perm-jump-group').forEach(function (btn) {
-                btn.addEventListener('click', function () {
-                    permScrollToGroup(form, btn.getAttribute('data-jump-group') || '');
+            form.querySelectorAll('.perm-accordion-body-wrap').forEach(function (body) {
+                body.addEventListener('shown.bs.collapse', function () {
+                    const group = body.closest('.perm-accordion-group');
+                    if (group) setGroupOpenState(group, true);
+                });
+                body.addEventListener('hidden.bs.collapse', function () {
+                    const group = body.closest('.perm-accordion-group');
+                    if (group) setGroupOpenState(group, false);
                 });
             });
+
+            form.querySelectorAll('.perm-group-check').forEach(function (btn) {
+                btn.addEventListener('click', function (e) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const g = btn.getAttribute('data-group');
+                    const group = form.querySelector('.perm-accordion-group[data-group="' + g + '"]');
+                    if (group) {
+                        const body = group.querySelector('.perm-accordion-body-wrap');
+                        if (body && typeof bootstrap !== 'undefined' && !body.classList.contains('show')) {
+                            bootstrap.Collapse.getOrCreateInstance(body, { toggle: false }).show();
+                        }
+                    }
+                    checks.forEach(function (c) {
+                        if (c.getAttribute('data-group') !== g) return;
+                        if (c.closest('.perm-item.is-perm-hidden')) return;
+                        c.checked = true;
+                    });
+                    updatePermCount(form);
+                });
+            });
+
+            if (expandAll) {
+                expandAll.addEventListener('click', function () { expandAllGroups(form); });
+            }
+            if (collapseAll) {
+                collapseAll.addEventListener('click', function () { collapseAllGroups(form); });
+            }
+
+            if (searchInput) {
+                searchInput.addEventListener('input', function () {
+                    filterPermItems(form, searchInput.value);
+                });
+            }
 
             const scrollArea = permScrollEl(form);
             if (scrollArea) {
@@ -836,11 +1005,16 @@ require_once __DIR__ . '/../includes/header.php';
                 });
             }
             checks.forEach(function (c) {
+                syncItemCheckedClass(c);
                 c.addEventListener('change', function () { updatePermCount(form); });
             });
             if (checkAll) {
                 checkAll.addEventListener('click', function () {
-                    checks.forEach(function (c) { c.checked = true; });
+                    checks.forEach(function (c) {
+                        if (!c.closest('.perm-item.is-perm-hidden') && !c.closest('.perm-accordion-group.is-perm-hidden')) {
+                            c.checked = true;
+                        }
+                    });
                     updatePermCount(form);
                 });
             }
@@ -850,42 +1024,33 @@ require_once __DIR__ . '/../includes/header.php';
                     updatePermCount(form);
                 });
             }
-            form.querySelectorAll('.perm-group-check').forEach(function (btn) {
-                btn.addEventListener('click', function () {
-                    const g = btn.getAttribute('data-group');
-                    checks.forEach(function (c) {
-                        if (c.getAttribute('data-group') === g) { c.checked = true; }
-                    });
-                    updatePermCount(form);
-                });
-            });
-            form.querySelectorAll('.perm-group-uncheck').forEach(function (btn) {
-                btn.addEventListener('click', function () {
-                    const g = btn.getAttribute('data-group');
-                    checks.forEach(function (c) {
-                        if (c.getAttribute('data-group') === g) { c.checked = false; }
-                    });
-                    updatePermCount(form);
-                });
-            });
             const presetKeys = <?= json_encode([
                 'keuangan_semua' => user_permission_preset_keys('keuangan_semua'),
                 'keuangan_operasional' => user_permission_preset_keys('keuangan_operasional'),
                 'keuangan_laporan_saja' => user_permission_preset_keys('keuangan_laporan_saja'),
+                'pkpps_semua' => user_permission_preset_keys('pkpps_semua'),
+                'kajian_semua' => user_permission_preset_keys('kajian_semua'),
+                'jamaah_semua' => user_permission_preset_keys('jamaah_semua'),
+                'jabatan_admin_kartu_qr' => user_permission_preset_keys('jabatan_admin_kartu_qr'),
+                'jabatan_koordinator_ketertiban' => user_permission_preset_keys('jabatan_koordinator_ketertiban'),
+                'jabatan_awan_ketertiban' => user_permission_preset_keys('jabatan_awan_ketertiban'),
+                'jabatan_koordinator_kesehatan' => user_permission_preset_keys('jabatan_koordinator_kesehatan'),
+                'jabatan_awan_kesehatan' => user_permission_preset_keys('jabatan_awan_kesehatan'),
+                'jabatan_bendahara' => user_permission_preset_keys('jabatan_bendahara'),
+                'jabatan_admin_operasional' => user_permission_preset_keys('jabatan_admin_operasional'),
             ], JSON_THROW_ON_ERROR) ?>;
-            form.querySelectorAll('.perm-preset').forEach(function (btn) {
+            form.querySelectorAll('.perm-preset-jabatan').forEach(function (btn) {
                 btn.addEventListener('click', function () {
                     const preset = btn.getAttribute('data-preset') || '';
                     const keys = presetKeys[preset] || [];
                     checks.forEach(function (c) {
-                        if (c.getAttribute('data-group') === 'keuangan') {
-                            c.checked = keys.indexOf(c.value) >= 0;
-                        }
+                        c.checked = keys.indexOf(c.value) >= 0;
                     });
                     updatePermCount(form);
-                    permScrollToGroup(form, 'keuangan');
+                    expandAllGroups(form);
                 });
             });
+            updateGroupCounts(form);
         });
 
         <?php if ($openAksesUserId > 0): ?>

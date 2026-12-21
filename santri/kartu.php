@@ -9,6 +9,7 @@ require_once __DIR__ . '/../helpers/pondok_cetak.php';
 require_once __DIR__ . '/../helpers/santri_kartu.php';
 
 require_roles(['admin', 'pengurus']);
+require_santri_kartu_qr();
 
 $id = (int) ($_GET['id'] ?? 0);
 $row = santri_kartu_fetch($pdo, $id);

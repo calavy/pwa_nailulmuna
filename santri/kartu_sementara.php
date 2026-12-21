@@ -9,15 +9,22 @@ require_once __DIR__ . '/../helpers/santri_kartu.php';
 require_once __DIR__ . '/../helpers/santri_kartu_sementara.php';
 
 require_roles(['admin', 'pengurus']);
+require_santri_kartu_qr();
 
 santri_kartu_sementara_ensure_schema($pdo);
 
 $id = (int) ($_GET['id'] ?? 0);
 $userId = (int) ($_SESSION['user']['id'] ?? 0);
+
+if ($id <= 0) {
+    header('Location: ' . app_href('/santri/kartu_sementara_aktif.php'));
+    exit;
+}
+
 $row = santri_kartu_fetch($pdo, $id);
 if ($row === null) {
     set_flash('error', 'Data santri tidak ditemukan.');
-    header('Location: ' . app_href('/santri/index.php'));
+    header('Location: ' . app_href('/santri/kartu_sementara_aktif.php'));
     exit;
 }
 
@@ -27,12 +34,28 @@ $tmpId = 0;
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string) ($_POST['action'] ?? '');
     if ($action === 'issue') {
-        $res = santri_kartu_sementara_issue($pdo, $id, $userId, trim((string) ($_POST['catatan'] ?? '')));
+        $res = santri_kartu_sementara_issue(
+            $pdo,
+            $id,
+            $userId,
+            trim((string) ($_POST['catatan'] ?? '')),
+            trim((string) ($_POST['berlaku_hingga'] ?? '')) ?: null
+        );
         set_flash($res['ok'] ? 'success' : 'error', $res['message']);
         if ($res['ok'] && !empty($res['kode_qr'])) {
             header('Location: ' . app_href('/santri/kartu_sementara.php?id=' . $id . '&kode=' . urlencode((string) $res['kode_qr'])));
             exit;
         }
+    } elseif ($action === 'update') {
+        $res = santri_kartu_sementara_update(
+            $pdo,
+            (int) ($_POST['tmp_id'] ?? 0),
+            trim((string) ($_POST['catatan'] ?? '')),
+            trim((string) ($_POST['berlaku_hingga'] ?? '')) ?: null
+        );
+        set_flash($res['ok'] ? 'success' : 'error', $res['message']);
+        header('Location: ' . app_href('/santri/kartu_sementara.php?id=' . $id));
+        exit;
     } elseif ($action === 'revoke_all') {
         $n = santri_kartu_sementara_revoke_all($pdo, $id, $userId);
         set_flash('success', $n > 0 ? $n . ' kartu sementara dinonaktifkan.' : 'Tidak ada kartu sementara aktif.');
@@ -84,7 +107,8 @@ require_once __DIR__ . '/../includes/header.php';
         </p>
     </div>
     <div class="d-flex flex-wrap gap-2">
-        <a href="<?= htmlspecialchars(app_href('/santri/index.php')) ?>" class="btn btn-outline-secondary btn-sm">Kembali</a>
+        <a href="<?= htmlspecialchars(app_href('/santri/kartu_sementara_aktif.php')) ?>" class="btn btn-outline-secondary btn-sm">Daftar aktif</a>
+        <a href="<?= htmlspecialchars(app_href('/santri/index.php')) ?>" class="btn btn-outline-secondary btn-sm">Data Santri</a>
         <a href="<?= htmlspecialchars(app_href('/santri/kartu_id.php?id=' . $id)) ?>" class="btn btn-outline-success btn-sm">
             <i class="fa-solid fa-id-card me-1"></i> Kartu utama
         </a>
@@ -112,7 +136,11 @@ require_once __DIR__ . '/../includes/header.php';
                     <input type="hidden" name="action" value="issue">
                     <div class="col-12">
                         <label class="form-label small mb-0">Catatan (opsional)</label>
-                        <input class="form-control form-control-sm" name="catatan" placeholder="Mis. kartu hilang 12/06/2026" maxlength="200">
+                        <input class="form-control form-control-sm" name="catatan" placeholder="Mis. kartu hilang / santri baru" maxlength="200">
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small mb-0">Masa berlaku hingga (opsional)</label>
+                        <input class="form-control form-control-sm" type="date" name="berlaku_hingga">
                     </div>
                     <div class="col-12">
                         <button type="submit" class="btn btn-warning btn-sm w-100">
@@ -133,7 +161,7 @@ require_once __DIR__ . '/../includes/header.php';
             <div class="card-body p-0">
                 <div class="table-responsive">
                     <table class="table table-sm mb-0">
-                        <thead class="table-light"><tr><th>QR</th><th>Status</th><th>Waktu</th><th></th></tr></thead>
+                        <thead class="table-light"><tr><th>QR</th><th>Status</th><th>Waktu / berlaku</th><th></th></tr></thead>
                         <tbody>
                         <?php if ($riwayat === []): ?>
                             <tr><td colspan="4" class="text-muted text-center py-3">Belum pernah diterbitkan.</td></tr>
@@ -148,10 +176,23 @@ require_once __DIR__ . '/../includes/header.php';
                                             <span class="badge text-bg-secondary">Nonaktif</span>
                                         <?php endif; ?>
                                     </td>
-                                    <td class="small text-muted"><?= htmlspecialchars((string) ($r['created_at'] ?? '')) ?></td>
+                                    <td class="small text-muted">
+                                        <?= htmlspecialchars((string) ($r['created_at'] ?? '')) ?>
+                                        <?php if (trim((string) ($r['berlaku_hingga'] ?? '')) !== ''): ?>
+                                            <div>s/d <?= htmlspecialchars((string) $r['berlaku_hingga']) ?></div>
+                                        <?php endif; ?>
+                                        <?php if (trim((string) ($r['catatan'] ?? '')) !== ''): ?>
+                                            <div><?= htmlspecialchars((string) $r['catatan']) ?></div>
+                                        <?php endif; ?>
+                                    </td>
                                     <td class="text-end text-nowrap">
                                         <?php if ((int) ($r['is_aktif'] ?? 0) === 1): ?>
                                             <a class="btn btn-outline-primary btn-sm py-0" href="?id=<?= $id ?>&amp;kode=<?= urlencode((string) ($r['kode_qr'] ?? '')) ?>">Cetak</a>
+                                            <form method="post" class="d-inline" onsubmit="return confirm('Nonaktifkan QR ini?');">
+                                                <input type="hidden" name="action" value="revoke_one">
+                                                <input type="hidden" name="tmp_id" value="<?= (int) ($r['id'] ?? 0) ?>">
+                                                <button type="submit" class="btn btn-outline-danger btn-sm py-0">Tarik</button>
+                                            </form>
                                         <?php endif; ?>
                                     </td>
                                 </tr>
