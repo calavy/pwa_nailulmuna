@@ -188,7 +188,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 
 
-        $statement = $pdo->prepare('SELECT id, nama, username, password, role, is_super_admin, foto_profil, koperasi_id FROM users WHERE username = :username LIMIT 1');
+        require_once __DIR__ . '/helpers/user_kerabat_santri.php';
+        user_kerabat_ensure_schema($pdo);
+        $kolomAktif = column_exists($pdo, 'users', 'is_aktif') ? ', is_aktif' : '';
+        $statement = $pdo->prepare('SELECT id, nama, username, password, role, is_super_admin, foto_profil, koperasi_id' . $kolomAktif . ' FROM users WHERE username = :username LIMIT 1');
 
         $statement->execute(['username' => $username]);
 
@@ -197,6 +200,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 
         if ($userRow && auth_verify_user_password($password, (string) ($userRow['password'] ?? ''))) {
+
+            if (!user_akun_is_aktif($userRow)) {
+                set_flash('error', 'Akun ini nonaktif. Hubungi admin.');
+                header('Location: ' . $failRedirect);
+                exit;
+            }
 
             $isValidLogin = true;
 

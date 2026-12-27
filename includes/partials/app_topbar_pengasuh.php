@@ -23,6 +23,9 @@ $pgLogoInitial = (string) ($appLogoInitial ?? 'P');
             </button>
             <ul class="dropdown-menu dropdown-menu-end shadow">
                 <li>
+                    <a class="dropdown-item" href="<?= htmlspecialchars(app_href('/pengasuh/dashboard.php')) ?>">Dashboard</a>
+                </li>
+                <li>
                     <a class="dropdown-item" href="<?= htmlspecialchars(app_href('/settings/profil.php')) ?>">Profil saya</a>
                 </li>
                 <li><hr class="dropdown-divider"></li>
@@ -34,15 +37,24 @@ $pgLogoInitial = (string) ($appLogoInitial ?? 'P');
     </div>
 </header>
 <?php
+$pgPath = (string) ($requestPath ?? '');
 $pgTab = 'putuskan';
-if (str_contains((string) ($requestPath ?? ''), '/pengasuh/ringkasan')) {
+if (str_contains($pgPath, '/pengasuh/dashboard')) {
+    $pgTab = 'dashboard';
+} elseif (str_contains($pgPath, '/pengasuh/ringkasan')) {
     $pgTab = 'ringkasan';
-} elseif (str_contains((string) ($requestPath ?? ''), '/pengasuh/rekap')) {
+} elseif (str_contains($pgPath, '/pengasuh/rekap')) {
     $pgTab = 'rekap';
+} elseif (!str_contains($pgPath, '/pengasuh/perizinan') && !str_contains($pgPath, '/pengasuh/izin_aksi')) {
+    $pgTab = '';
 }
 ?>
 <nav class="pg-shell-tabs" aria-label="Navigasi pengasuh">
+    <a class="pg-shell-tabs__link<?= $pgTab === 'dashboard' ? ' is-active' : '' ?>" href="<?= htmlspecialchars(app_href('/pengasuh/dashboard.php')) ?>">Dashboard</a>
     <a class="pg-shell-tabs__link<?= $pgTab === 'putuskan' ? ' is-active' : '' ?>" href="<?= htmlspecialchars(app_href('/pengasuh/perizinan.php')) ?>">Putuskan</a>
     <a class="pg-shell-tabs__link<?= $pgTab === 'ringkasan' ? ' is-active' : '' ?>" href="<?= htmlspecialchars(app_href('/pengasuh/ringkasan.php')) ?>">Ringkasan</a>
     <a class="pg-shell-tabs__link<?= $pgTab === 'rekap' ? ' is-active' : '' ?>" href="<?= htmlspecialchars(app_href('/pengasuh/rekap.php')) ?>">Rekap</a>
+    <?php if ($pgTab === ''): ?>
+    <a class="pg-shell-tabs__link" href="<?= htmlspecialchars(app_href('/pengasuh/dashboard.php')) ?>">Kembali</a>
+    <?php endif; ?>
 </nav>

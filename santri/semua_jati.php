@@ -9,6 +9,8 @@ require_once __DIR__ . '/../helpers/santri_status.php';
 require_once __DIR__ . '/../helpers/santri_nis.php';
 
 require_roles(['admin', 'pengurus']);
+require_once __DIR__ . '/../helpers/user_permissions.php';
+$canSantriCreate = user_can_access_permission_key('santri_create') && !user_is_kiai_monitor();
 ensure_santri_identity_columns($pdo);
 ensure_santri_keluar_columns($pdo);
 
@@ -65,8 +67,10 @@ require_once __DIR__ . '/../includes/header.php';
         <p class="text-muted small mb-0">Biodata seluruh santri — status <strong>Aktif</strong>, <strong>Nonaktif</strong>, atau <strong>Khidmah</strong>. Klik <strong>Edit</strong> untuk ubah status.</p>
     </div>
     <div class="d-flex flex-wrap gap-2">
+        <?php if ($canSantriCreate): ?>
         <a href="/santri/create.php" class="btn btn-success btn-sm" data-sdm-modal="/santri/create.php" data-sdm-title="Tambah santri">+ Tambah santri</a>
         <a href="/santri/keluar.php" class="btn btn-outline-danger btn-sm" data-sdm-modal="/santri/keluar.php" data-sdm-title="Administrasi keluar">Administrasi keluar</a>
+        <?php endif; ?>
     </div>
 </div>
 
@@ -165,10 +169,12 @@ require_once __DIR__ . '/../includes/header.php';
                         </td>
                         <td class="text-end pe-3">
                             <a href="/santri/riwayat.php?id=<?= (int) $r['id'] ?>" class="btn btn-sm btn-outline-info">Riwayat</a>
+                            <?php if ($canSantriCreate): ?>
                             <a href="<?= htmlspecialchars(app_href('/santri/edit.php?id=' . (int) $r['id'])) ?>"
                                class="btn btn-sm btn-warning"
                                data-sdm-modal="<?= htmlspecialchars(app_href('/santri/edit.php?id=' . (int) $r['id'])) ?>"
                                data-sdm-title="Edit santri">Edit</a>
+                            <?php endif; ?>
                         </td>
                     </tr>
                 <?php endforeach; ?>

@@ -255,9 +255,6 @@ function require_roles(array $roles): void
     }
 
     $role = strtolower((string) ($_SESSION['user']['role'] ?? 'admin'));
-    if ($role === 'kiai' && !in_array('kiai', $roles, true)) {
-        $roles[] = 'kiai';
-    }
     require_once __DIR__ . '/../helpers/app_path.php';
     $permissionKey = permission_key_for_request(app_normalize_request_path((string) ($_SERVER['REQUEST_URI'] ?? '')));
     if ($permissionKey !== null) {
@@ -509,6 +506,14 @@ function user_has_current_page_permission(): bool
         return $role === 'petugas_absensi' && $permissionKey === 'presensi_scan';
     }
 
+    if (!function_exists('user_is_kiai_monitor')) {
+        require_once __DIR__ . '/../helpers/user_permissions.php';
+    }
+    $requestPath = app_normalize_request_path((string) ($_SERVER['REQUEST_URI'] ?? ''));
+    if (user_is_kiai_monitor() && user_kiai_path_is_write($requestPath)) {
+        return false;
+    }
+
     if (user_can_access_permission_key($permissionKey)) {
         return true;
     }
@@ -557,8 +562,12 @@ function user_can_access_permission_key(string $permissionKey): bool
         require_once __DIR__ . '/../helpers/user_permissions.php';
     }
     $role = strtolower((string) ($_SESSION['user']['role'] ?? ''));
-    if ($role === 'kiai' && $permissionKey === 'perizinan_permohonan') {
-        return false;
+    if ($role === 'kiai') {
+        if (!function_exists('user_permission_kiai_monitor_keys')) {
+            require_once __DIR__ . '/../helpers/user_permissions.php';
+        }
+
+        return in_array($permissionKey, user_permission_kiai_monitor_keys(), true);
     }
 
     // Key sensitif (mis. Kartu/QR Santri): hanya baris ACL eksplisit, bukan "akses penuh" admin.

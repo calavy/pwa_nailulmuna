@@ -6,6 +6,8 @@ require_once __DIR__ . '/../helpers/app.php';
 require_once __DIR__ . '/../helpers/user_profil.php';
 require_once __DIR__ . '/../helpers/user_permissions.php';
 require_once __DIR__ . '/../helpers/cashless_koperasi.php';
+require_once __DIR__ . '/../helpers/user_kerabat_santri.php';
+require_once __DIR__ . '/../helpers/pengurus.php';
 
 require_roles(['admin']);
 require_super_admin();
@@ -26,6 +28,8 @@ cashless_koperasi_users_ensure_schema($pdo);
 $pdo->exec("ALTER TABLE users ADD COLUMN IF NOT EXISTS is_super_admin TINYINT(1) NOT NULL DEFAULT 0");
 user_profil_ensure_schema($pdo);
 cashless_koperasi_ensure_schema($pdo);
+user_kerabat_ensure_schema($pdo);
+pengurus_ensure_schema($pdo);
 $koperasiOptions = cashless_koperasi_list($pdo);
 $adminAllowedRoles = ['admin', 'pengurus', 'petugas_absensi', 'kiai', 'petugas_koperasi'];
 
@@ -96,7 +100,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (
         $targetUserIdForGuard > 0
-        && in_array($action, ['save_access', 'update_user', 'delete_user'], true)
+        && in_array($action, ['save_access', 'update_user', 'delete_user', 'kerabat_tambah', 'kerabat_hapus'], true)
         && $settings_admin_is_pembimbing_account($pdo, $targetUserIdForGuard)
     ) {
         set_flash('error', 'Akun pembimbing dikelola di halaman Data Pembimbing, bukan di sini.');
@@ -134,6 +138,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
+    if ($action === 'kerabat_tambah' || $action === 'kerabat_hapus') {
+        $targetUserId = (int) ($_POST['target_user_id'] ?? 0);
+        $santriIdKerabat = (int) ($_POST['santri_id'] ?? 0);
+        $hasilKerabat = $action === 'kerabat_tambah'
+            ? user_kerabat_tambah($pdo, $targetUserId, $santriIdKerabat)
+            : user_kerabat_hapus($pdo, $targetUserId, $santriIdKerabat);
+        set_flash($hasilKerabat['ok'] ? 'success' : 'error', (string) $hasilKerabat['message']);
+        header('Location: ' . app_href('/settings/admin.php?kerabat=' . $targetUserId));
+        exit;
+    }
+
     if ($action === 'update_user') {
         $targetUserId = (int) ($_POST['target_user_id'] ?? 0);
         $nama = trim((string) ($_POST['nama'] ?? ''));
@@ -142,6 +157,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $role = (string) ($_POST['role'] ?? 'pengurus');
         $isSuperAdmin = isset($_POST['is_super_admin']) ? 1 : 0;
         $koperasiIdPost = (int) ($_POST['koperasi_id'] ?? 0);
+        $santriIdPost = (int) ($_POST['santri_id'] ?? 0);
+        $isAktifPost = isset($_POST['is_aktif']) ? 1 : 0;
+        if ($targetUserId === $currentUserId) {
+            $isAktifPost = 1;
+        }
         $norm = $normalizeAdminRoleKoperasi($role, $koperasiIdPost);
         if (!$norm['ok']) {
             set_flash('error', (string) $norm['error']);
@@ -204,8 +224,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
 
+        $santriIdSave = $santriIdPost > 0 ? $santriIdPost : null;
+        if ($santriIdSave !== null) {
+            $cekSantriUser = $pdo->prepare('SELECT id FROM santri WHERE id = :id LIMIT 1');
+            $cekSantriUser->execute(['id' => $santriIdSave]);
+            if (!$cekSantriUser->fetchColumn()) {
+                $santriIdSave = null;
+            }
+        }
         if ($password !== '') {
-            $upd = $pdo->prepare('UPDATE users SET nama = :nama, username = :username, password = :password, role = :role, is_super_admin = :is_super_admin, koperasi_id = :koperasi_id WHERE id = :id');
+            $upd = $pdo->prepare('UPDATE users SET nama = :nama, username = :username, password = :password, role = :role, is_super_admin = :is_super_admin, koperasi_id = :koperasi_id, is_aktif = :is_aktif, santri_id = :santri_id WHERE id = :id');
             $upd->execute([
                 'nama' => $nama,
                 'username' => $username,
@@ -213,16 +241,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'role' => $role,
                 'is_super_admin' => $isSuperAdmin,
                 'koperasi_id' => $koperasiIdSave,
+                'is_aktif' => $isAktifPost,
+                'santri_id' => $santriIdSave,
                 'id' => $targetUserId,
             ]);
         } else {
-            $upd = $pdo->prepare('UPDATE users SET nama = :nama, username = :username, role = :role, is_super_admin = :is_super_admin, koperasi_id = :koperasi_id WHERE id = :id');
+            $upd = $pdo->prepare('UPDATE users SET nama = :nama, username = :username, role = :role, is_super_admin = :is_super_admin, koperasi_id = :koperasi_id, is_aktif = :is_aktif, santri_id = :santri_id WHERE id = :id');
             $upd->execute([
                 'nama' => $nama,
                 'username' => $username,
                 'role' => $role,
                 'is_super_admin' => $isSuperAdmin,
                 'koperasi_id' => $koperasiIdSave,
+                'is_aktif' => $isAktifPost,
+                'santri_id' => $santriIdSave,
                 'id' => $targetUserId,
             ]);
         }
@@ -330,7 +362,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 // Akun pembimbing tidak ditampilkan/diolah dari halaman ini — pengelolaannya
 // dipusatkan di /pembimbing/index.php & /pembimbing/edit.php agar admin
 // tidak perlu pindah-pindah halaman ketika membuat akun pembimbing.
-$users = $pdo->query("SELECT id, nama, username, role, is_super_admin, foto_profil, koperasi_id, created_at FROM users WHERE COALESCE(role, '') <> 'pembimbing' ORDER BY id DESC")->fetchAll();
+$kolomPengurusId = column_exists($pdo, 'users', 'pengurus_id') ? ', pengurus_id' : '';
+$users = $pdo->query("SELECT id, nama, username, role, is_super_admin, foto_profil, koperasi_id, created_at, COALESCE(is_aktif, 1) AS is_aktif, santri_id{$kolomPengurusId} FROM users WHERE COALESCE(role, '') <> 'pembimbing' ORDER BY id DESC")->fetchAll();
+$pengurusNipMap = pengurus_nip_map($pdo);
+$kerabatMap = user_kerabat_map_semua($pdo);
+$santriOpsi = user_kerabat_santri_opsi($pdo);
+$santriNisById = [];
+foreach ($santriOpsi as $santriOpt) {
+    $santriNisById[(int) $santriOpt['id']] = (string) $santriOpt['nis'];
+}
+$cariUser = trim((string) ($_GET['q'] ?? ''));
+$filterRole = trim((string) ($_GET['role'] ?? ''));
+$filterBidang = trim((string) ($_GET['bidang'] ?? ''));
+$openKerabatUserId = (int) ($_GET['kerabat'] ?? 0);
 $pembimbingUserCount = (int) $pdo->query("SELECT COUNT(*) FROM users WHERE COALESCE(role, '') = 'pembimbing'")->fetchColumn();
 $koperasiNamaById = [];
 foreach ($koperasiOptions as $kopOpt) {
@@ -350,12 +394,129 @@ $totalSuperAdmin = count(array_filter($users, static fn(array $u): bool => (int)
 $totalPengurus = count(array_filter($users, static fn(array $u): bool => (string) ($u['role'] ?? '') === 'pengurus'));
 $totalNonSuper = count(array_filter($users, static fn(array $u): bool => (int) ($u['is_super_admin'] ?? 0) !== 1));
 $openAksesUserId = (int) ($_GET['akses'] ?? 0);
+$usersTampil = [];
+foreach ($users as $uFilter) {
+    $uidF = (int) ($uFilter['id'] ?? 0);
+    $roleF = (string) ($uFilter['role'] ?? 'pengurus');
+    $kopIdF = (int) ($uFilter['koperasi_id'] ?? 0);
+    $kopNamaF = $kopIdF > 0 ? ($koperasiNamaById[$kopIdF] ?? ('Koperasi ' . $kopIdF)) : '';
+    $bidangF = user_kerabat_bidang_labels($accessMap[$uidF] ?? [], $roleF, $kopNamaF);
+    $nisF = '';
+    $sidF = (int) ($uFilter['santri_id'] ?? 0);
+    if ($sidF > 0) {
+        $nisF = (string) ($santriNisById[$sidF] ?? '');
+    }
+    $nipF = '';
+    $pidF = (int) ($uFilter['pengurus_id'] ?? 0);
+    if ($pidF > 0) {
+        $nipF = (string) ($pengurusNipMap[$pidF] ?? '');
+    }
+    if ($filterRole !== '' && $roleF !== $filterRole) {
+        continue;
+    }
+    if ($filterBidang !== '' && !in_array($filterBidang, $bidangF, true)) {
+        continue;
+    }
+    if ($cariUser !== '') {
+        $hay = strtolower(($uFilter['nama'] ?? '') . ' ' . ($uFilter['username'] ?? '') . ' ' . $nisF . ' ' . $nipF);
+        foreach ($kerabatMap[$uidF] ?? [] as $kerabatCari) {
+            $hay .= ' ' . strtolower(($kerabatCari['nama_santri'] ?? '') . ' ' . ($kerabatCari['nis'] ?? ''));
+        }
+        if (!str_contains($hay, strtolower($cariUser))) {
+            continue;
+        }
+    }
+    $uFilter['_bidang'] = $bidangF;
+    $uFilter['_nis'] = $nisF;
+    $uFilter['_nip'] = $nipF;
+    $usersTampil[] = $uFilter;
+}
+$bidangFilterOpsi = [
+    'Koordinator Kesehatan',
+    "A'wan Kesehatan",
+    'Koordinator Ketertiban',
+    "A'wan Ketertiban",
+    'Kabid Asrama',
+    'Kabid Tugas',
+    'Kesehatan',
+    'Perizinan',
+    'Pengasuh',
+];
 
 $pageTitle = 'Admin Tambahan';
 $bodyClass = 'settings-module-page';
 $settingsNavActive = '/settings/admin.php';
 require_once __DIR__ . '/../includes/header.php';
 ?>
+<style>
+.admin-user-table thead th {
+    background: #1e3a5f;
+    color: #fff;
+    font-weight: 600;
+    white-space: nowrap;
+    border-color: #1e3a5f;
+}
+.admin-user-table tbody tr:hover { background: #f4f7fb; }
+.admin-user-table td { vertical-align: middle; padding-top: .65rem; padding-bottom: .65rem; }
+.admin-user-actions {
+    display: grid;
+    grid-template-columns: 3.15rem 6.15rem 7.55rem 3.35rem;
+    justify-content: end;
+    align-items: center;
+    gap: .28rem;
+}
+.admin-user-actions .btn,
+.admin-user-actions .aksi-label {
+    white-space: nowrap;
+    padding: .15rem .45rem;
+    font-size: .72rem;
+    line-height: 1.25;
+    border-radius: .35rem;
+    font-weight: 600;
+    border-width: 0;
+    color: #fff;
+    width: 100%;
+    text-align: center;
+}
+.admin-user-actions .aksi-label {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 1.2rem;
+}
+.admin-user-actions .aksi-label-penuh { background: #dc2626; }
+.admin-user-actions .aksi-label-scan { background: #64748b; }
+.admin-user-actions form { margin: 0; }
+.admin-user-actions .btn-edit { background: #2563eb; }
+.admin-user-actions .btn-edit:hover { background: #1d4ed8; color: #fff; }
+.admin-user-actions .btn-kerabat { background: #0f766e; }
+.admin-user-actions .btn-kerabat:hover { background: #0d5f59; color: #fff; }
+.admin-user-actions .btn-akses { background: #16a34a; }
+.admin-user-actions .btn-akses:hover { background: #15803d; color: #fff; }
+.admin-user-actions .btn-hapus { background: #dc2626; }
+.admin-user-actions .btn-hapus:hover { background: #b91c1c; color: #fff; }
+.admin-user-actions .badge {
+    font-size: .65rem;
+    padding: .2rem .4rem;
+    font-weight: 600;
+}
+.admin-user-actions .btn-akses .badge {
+    background: rgba(255,255,255,.92) !important;
+    color: #166534 !important;
+    border: 0 !important;
+    margin-left: .25rem;
+}
+@media (max-width: 767.98px) {
+    .admin-user-table thead { display: none; }
+    .admin-user-table, .admin-user-table tbody, .admin-user-table tr, .admin-user-table td { display: block; width: 100%; max-width: 100%; }
+    .admin-user-table { min-width: 0; }
+    .admin-user-table tr { border: 1px solid #d7e0ea; border-radius: .5rem; margin-bottom: .75rem; padding: .5rem .65rem; background: #fff; overflow: hidden; }
+    .admin-user-table td { border: 0; padding: .3rem 0; }
+    .admin-user-table td::before { content: attr(data-label); display: block; font-size: .72rem; color: #1e3a5f; font-weight: 600; }
+    .admin-user-table td.text-end { text-align: left !important; }
+    .admin-user-actions { width: 100%; justify-content: start; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+</style>
 <div class="page-intro mb-3">
     <p class="page-intro-kicker mb-1"><a href="/menu/menu_hub.php?id=menu-grp-pengaturan">Pengaturan</a> · Akses</p>
     <h1 class="h4 mb-1">Kelola user &amp; hak akses</h1>
@@ -383,8 +544,11 @@ require_once __DIR__ . '/../includes/header.php';
                 <span class="small text-muted">Pengaturan terkait pengurus &amp; jadwal:</span>
             </div>
             <div class="d-grid d-sm-flex flex-sm-wrap gap-2">
-                <a href="<?= htmlspecialchars(app_href('/pembimbing/index.php')) ?>" class="btn btn-sm btn-primary">
+                <a href="<?= htmlspecialchars(app_href('/pengurus/index.php')) ?>" class="btn btn-sm btn-primary">
                     <i class="fa-solid fa-id-card-clip me-1"></i> Data Pengurus
+                </a>
+                <a href="<?= htmlspecialchars(app_href('/pembimbing/index.php')) ?>" class="btn btn-sm btn-outline-primary">
+                    <i class="fa-solid fa-chalkboard-user me-1"></i> Data Pembimbing
                 </a>
                 <a href="<?= htmlspecialchars(app_href('/jadwal/index.php')) ?>" class="btn btn-sm btn-outline-primary">
                     <i class="fa-solid fa-calendar-days me-1"></i> Jadwal Kegiatan
@@ -425,123 +589,154 @@ require_once __DIR__ . '/../includes/header.php';
         </div>
     </div>
 </div>
-<div class="row g-4">
-    <div class="col-lg-4">
-        <div class="card shadow-sm">
-            <div class="card-body">
-                <h1 class="h5">Tambah user</h1>
-                <p class="small text-muted">Untuk loket scan, pilih role <strong>Petugas Koperasi</strong> lalu tentukan koperasi.</p>
-                <form method="post" class="row g-2" enctype="multipart/form-data" id="admin-create-user-form">
-                    <input type="hidden" name="action" value="create_user">
-                    <div class="col-12"><input class="form-control" type="text" name="nama" placeholder="Nama" required></div>
-                    <div class="col-12"><input class="form-control" type="text" name="username" placeholder="Username" required></div>
-                    <div class="col-12"><input class="form-control" type="password" name="password" placeholder="Password" required></div>
-                    <div class="col-12">
-                        <label class="form-label small mb-0">Foto profil (opsional)</label>
-                        <input class="form-control form-control-sm" type="file" name="foto_profil" accept="image/jpeg,image/png,image/webp">
-                    </div>
-                    <div class="col-12">
-                        <select class="form-select" name="role" id="create-user-role" data-admin-role-select>
-                            <option value="pengurus">Pengurus</option>
-                            <option value="admin">Admin</option>
-                            <option value="petugas_absensi">Petugas Absensi</option>
-                            <option value="kiai">Pengasuh</option>
-                            <option value="petugas_koperasi">Petugas Koperasi</option>
-                        </select>
-                    </div>
-                    <div class="col-12 d-none" data-admin-koperasi-wrap>
-                        <label class="form-label small mb-0" for="create-user-koperasi">Koperasi</label>
-                        <select class="form-select" name="koperasi_id" id="create-user-koperasi">
-                            <option value="">— Pilih koperasi —</option>
-                            <?php foreach ($koperasiOptions as $kopOpt): ?>
-                                <option value="<?= (int) $kopOpt['id'] ?>"><?= htmlspecialchars((string) $kopOpt['nama']) ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                        <div class="form-text">Login username/password → langsung ke scan koperasi ini.</div>
-                    </div>
-                    <div class="col-12 form-check ms-1" data-admin-super-wrap>
-                        <input class="form-check-input" type="checkbox" id="is_super_admin" name="is_super_admin" value="1">
-                        <label class="form-check-label" for="is_super_admin">Jadikan Admin Super</label>
-                    </div>
-                    <div class="col-12"><button class="btn btn-success">Simpan</button></div>
-                </form>
-            </div>
-        </div>
-    </div>
-    <div class="col-lg-8">
-        <div class="card shadow-sm">
+<div class="card shadow-sm mb-4">
             <div class="card-body">
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-                    <h2 class="h5 mb-0">Daftar user</h2>
-                    <span class="small text-muted"><?= $totalUsers ?> akun terdaftar</span>
+                    <div>
+                        <h2 class="h5 mb-0">Daftar user</h2>
+                        <div class="small text-muted"><?= count($usersTampil) ?> / <?= $totalUsers ?> akun</div>
+                    </div>
+                    <button type="button" class="btn btn-success btn-sm" data-bs-toggle="modal" data-bs-target="#tambahUserModal">
+                        <i class="fa-solid fa-user-plus me-1"></i>Tambah user
+                    </button>
                 </div>
-                <p class="small text-muted mb-3">Klik <strong>Edit</strong> untuk data akun, <strong>Atur akses</strong> untuk hak fitur (user non super admin), atau <strong>Hapus</strong> untuk menghapus akun.</p>
+                <p class="small text-muted mb-3">Klik <strong>Edit</strong> untuk data akun, <strong>Atur Kerabat</strong> untuk daftar santri keluarga, atau <strong>Atur akses</strong> untuk hak fitur.</p>
+                <form method="get" class="row g-2 align-items-end mb-3 admin-user-filter">
+                    <div class="col-md-4">
+                        <label class="form-label small mb-1" for="adminUserCari">Cari</label>
+                        <input class="form-control form-control-sm" id="adminUserCari" type="search" name="q" value="<?= htmlspecialchars($cariUser) ?>" placeholder="Nama, username, NIS, NIP, kerabat">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small mb-1" for="adminUserRole">Role</label>
+                        <select class="form-select form-select-sm" id="adminUserRole" name="role">
+                            <option value="">Semua role</option>
+                            <?php foreach (['admin' => 'Admin', 'pengurus' => 'Pengurus', 'petugas_absensi' => 'Petugas Absensi', 'kiai' => 'Pengasuh', 'petugas_koperasi' => 'Petugas Koperasi'] as $roleKey => $roleLabel): ?>
+                                <option value="<?= htmlspecialchars($roleKey) ?>" <?= $filterRole === $roleKey ? 'selected' : '' ?>><?= htmlspecialchars($roleLabel) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small mb-1" for="adminUserBidang">Bidang</label>
+                        <select class="form-select form-select-sm" id="adminUserBidang" name="bidang">
+                            <option value="">Semua bidang</option>
+                            <?php foreach ($bidangFilterOpsi as $bidangOpt): ?>
+                                <option value="<?= htmlspecialchars($bidangOpt) ?>" <?= $filterBidang === $bidangOpt ? 'selected' : '' ?>><?= htmlspecialchars($bidangOpt) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="col-md-2 d-flex gap-2">
+                        <button class="btn btn-sm btn-primary" type="submit">Filter</button>
+                        <a class="btn btn-sm btn-outline-secondary" href="<?= htmlspecialchars(app_href('/settings/admin.php')) ?>">Reset</a>
+                    </div>
+                </form>
                 <div class="table-responsive">
-                <table class="table table-sm table-striped table-hover align-middle">
+                <table class="table table-sm table-hover align-middle admin-user-table">
                     <thead>
                         <tr>
-                            <th class="text-center" style="width:3rem">Foto</th>
-                            <th>Nama</th>
+                            <th>Nama Lengkap</th>
                             <th>Username</th>
-                            <th>Role</th>
-                            <th>Super</th>
-                            <th>Dibuat</th>
+                            <th>Jabatan / Role</th>
+                            <th>Bidang / Sub</th>
+                            <th>NIS</th>
+                            <th>NIP</th>
+                            <th>Kerabat Santri</th>
+                            <th>Status</th>
                             <th class="text-end">Aksi</th>
                         </tr>
                     </thead>
                     <tbody>
-                    <?php foreach ($users as $u): ?>
+                    <?php foreach ($usersTampil as $u): ?>
                         <?php
                         $uid = (int) $u['id'];
                         $isSelf = $uid === $currentUserId;
                         $role = (string) ($u['role'] ?? 'pengurus');
-                        $roleBadge = 'secondary';
-                        if ($role === 'admin') { $roleBadge = 'primary'; }
-                        elseif ($role === 'pengurus') { $roleBadge = 'success'; }
-                        elseif ($role === 'petugas_absensi') { $roleBadge = 'info'; }
-                        elseif ($role === 'petugas_koperasi') { $roleBadge = 'teal'; }
-                        elseif ($role === 'kiai') { $roleBadge = 'warning'; }
-                        $kopIdRow = (int) ($u['koperasi_id'] ?? 0);
-                        $kopNamaRow = $kopIdRow > 0 ? ($koperasiNamaById[$kopIdRow] ?? ('Koperasi ' . $kopIdRow)) : '';
+                        $aktifUser = (int) ($u['is_aktif'] ?? 1) === 1;
+                        $bidangRow = is_array($u['_bidang'] ?? null) ? $u['_bidang'] : [];
+                        $kerabatRow = $kerabatMap[$uid] ?? [];
+                        $nisRow = trim((string) ($u['_nis'] ?? ''));
+                        $nipRow = trim((string) ($u['_nip'] ?? ''));
                         ?>
                         <tr>
-                            <td class="text-center"><?= user_profil_render_avatar($u, 'app-user-avatar--table') ?></td>
-                            <td class="fw-semibold"><?= htmlspecialchars($u['nama']) ?> <?php if ($isSelf): ?><span class="badge text-bg-light text-dark border ms-1">Anda</span><?php endif; ?></td>
-                            <td class="font-monospace small"><?= htmlspecialchars($u['username']) ?></td>
-                            <td>
-                                <span class="badge text-bg-<?= $roleBadge === 'teal' ? 'success' : $roleBadge ?>"><?= htmlspecialchars(user_role_label($role)) ?></span>
-                                <?php if ($role === 'petugas_koperasi' && $kopNamaRow !== ''): ?>
-                                    <div class="small text-muted mt-1"><?= htmlspecialchars($kopNamaRow) ?></div>
+                            <td data-label="Nama Lengkap">
+                                <div class="d-flex align-items-center gap-2">
+                                    <?= user_profil_render_avatar($u, 'app-user-avatar--table') ?>
+                                    <span class="fw-semibold"><?= htmlspecialchars($u['nama']) ?></span>
+                                    <?php if ($isSelf): ?><span class="badge text-bg-light text-dark border">Anda</span><?php endif; ?>
+                                </div>
+                            </td>
+                            <td data-label="Username" class="font-monospace small"><?= htmlspecialchars($u['username']) ?></td>
+                            <td data-label="Jabatan / Role">
+                                <span class="badge text-bg-primary"><?= htmlspecialchars(user_role_label($role)) ?></span>
+                                <?php if ((int) $u['is_super_admin'] === 1): ?><span class="badge text-bg-danger">Super</span><?php endif; ?>
+                            </td>
+                            <td data-label="Bidang / Sub">
+                                <?php if ($bidangRow === []): ?>
+                                    <span class="text-muted">—</span>
+                                <?php else: ?>
+                                    <?php foreach ($bidangRow as $bidangLabel): ?>
+                                        <span class="badge text-bg-light text-dark border"><?= htmlspecialchars($bidangLabel) ?></span>
+                                    <?php endforeach; ?>
                                 <?php endif; ?>
                             </td>
-                            <td><?= (int) $u['is_super_admin'] === 1 ? '<span class="badge text-bg-danger">Super</span>' : '<span class="text-muted">-</span>' ?></td>
-                            <td class="small text-muted"><?= htmlspecialchars((string) ($u['created_at'] ?? '')) ?></td>
-                            <td class="text-end text-nowrap">
-                                <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#editUserModal<?= $uid ?>">Edit</button>
+                            <td data-label="NIS"><?= $nisRow !== '' ? htmlspecialchars($nisRow) : '<span class="text-muted">—</span>' ?></td>
+                            <td data-label="NIP" class="font-monospace small"><?= $nipRow !== '' ? htmlspecialchars($nipRow) : '<span class="text-muted">—</span>' ?></td>
+                            <td data-label="Kerabat Santri">
+                                <?php if ($kerabatRow === []): ?>
+                                    <span class="text-muted">0 santri</span>
+                                <?php else: ?>
+                                    <span class="badge text-bg-info"><?= count($kerabatRow) ?> santri</span>
+                                    <div class="small text-muted mt-1">
+                                        <?php
+                                        $cuplik = array_slice($kerabatRow, 0, 2);
+                                        $teksCuplik = [];
+                                        foreach ($cuplik as $kr) {
+                                            $teksCuplik[] = trim((string) $kr['nama_santri'] . ' (' . (string) $kr['nis'] . ')');
+                                        }
+                                        echo htmlspecialchars(implode(', ', $teksCuplik));
+                                        if (count($kerabatRow) > 2) {
+                                            echo '…';
+                                        }
+                                        ?>
+                                    </div>
+                                <?php endif; ?>
+                            </td>
+                            <td data-label="Status">
+                                <span class="badge <?= $aktifUser ? 'text-bg-success' : 'text-bg-secondary' ?>"><?= $aktifUser ? 'Aktif' : 'Nonaktif' ?></span>
+                            </td>
+                            <td data-label="Aksi" class="text-end">
+                                <div class="admin-user-actions">
+                                <button type="button" class="btn btn-sm btn-edit" data-bs-toggle="modal" data-bs-target="#editUserModal<?= $uid ?>">Edit</button>
+                                <button type="button" class="btn btn-sm btn-kerabat" data-bs-toggle="modal" data-bs-target="#kerabatUserModal<?= $uid ?>">Atur Kerabat</button>
                                 <?php if ((int) ($u['is_super_admin'] ?? 0) !== 1 && $role !== 'petugas_koperasi'): ?>
                                     <?php
                                     $permCount = count($accessMap[$uid] ?? []);
                                     $permTotal = count($permissionOptions);
                                     ?>
-                                    <button type="button" class="btn btn-sm btn-outline-success" data-bs-toggle="modal" data-bs-target="#accessUserModal<?= $uid ?>" title="Atur hak akses fitur">
+                                    <button type="button" class="btn btn-sm btn-akses" data-bs-toggle="modal" data-bs-target="#accessUserModal<?= $uid ?>" title="Atur hak akses fitur">
                                         Atur akses
-                                        <span class="badge text-bg-light text-dark border ms-1"><?= $permCount ?>/<?= $permTotal ?></span>
+                                        <span class="badge"><?= $permCount ?>/<?= $permTotal ?></span>
                                     </button>
                                 <?php elseif ($role === 'petugas_koperasi'): ?>
-                                    <span class="badge text-bg-light text-dark border" title="Akses tetap: scan koperasi">Scan koperasi</span>
+                                    <span class="aksi-label aksi-label-scan" title="Akses tetap: scan koperasi">Scan koperasi</span>
                                 <?php else: ?>
-                                    <span class="badge text-bg-danger ms-1" title="Super admin — akses penuh">Akses penuh</span>
+                                    <span class="aksi-label aksi-label-penuh" title="Super admin — akses penuh">Akses penuh</span>
                                 <?php endif; ?>
                                 <?php if (!$isSelf): ?>
-                                    <form method="post" class="d-inline" onsubmit="return confirm('Hapus user <?= htmlspecialchars(addslashes($u['nama'])) ?>? Tindakan tidak bisa dibatalkan.');">
+                                    <form method="post" onsubmit="return confirm('Hapus user <?= htmlspecialchars(addslashes($u['nama'])) ?>? Tindakan tidak bisa dibatalkan.');">
                                         <input type="hidden" name="action" value="delete_user">
                                         <input type="hidden" name="target_user_id" value="<?= $uid ?>">
-                                        <button class="btn btn-sm btn-outline-danger" type="submit">Hapus</button>
+                                        <button class="btn btn-sm btn-hapus" type="submit">Hapus</button>
                                     </form>
+                                <?php else: ?>
+                                    <span></span>
                                 <?php endif; ?>
+                                </div>
                             </td>
                         </tr>
                     <?php endforeach; ?>
+                    <?php if ($usersTampil === []): ?>
+                        <tr><td colspan="9" class="text-center text-muted">Tidak ada user yang cocok dengan pencarian/filter.</td></tr>
+                    <?php endif; ?>
                     </tbody>
                 </table>
                 </div>
@@ -561,6 +756,67 @@ require_once __DIR__ . '/../includes/header.php';
                     <div class="alert alert-light border mt-3 mb-0 small">Belum ada user non super admin. Tambahkan akun pengurus lalu atur hak aksesnya.</div>
                 <?php endif; ?>
             </div>
+        </div>
+
+<div class="modal fade" id="tambahUserModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form method="post" enctype="multipart/form-data" id="admin-create-user-form" autocomplete="off">
+                <input type="hidden" name="action" value="create_user">
+                <div class="modal-header">
+                    <h5 class="modal-title">Tambah user</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="small text-muted">Untuk loket scan, pilih role <strong>Petugas Koperasi</strong> lalu tentukan koperasi.</p>
+                    <div class="row g-2">
+                        <div class="col-12">
+                            <label class="form-label" for="create-user-nama">Nama</label>
+                            <input class="form-control" id="create-user-nama" type="text" name="nama" placeholder="Nama" required autocomplete="off">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label" for="create-user-username">Username</label>
+                            <input class="form-control" id="create-user-username" type="text" name="username" placeholder="Username" required autocomplete="off">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label" for="create-user-password">Password</label>
+                            <input class="form-control" id="create-user-password" type="password" name="password" placeholder="Password" required autocomplete="new-password">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label" for="create-user-foto">Foto profil (opsional)</label>
+                            <input class="form-control form-control-sm" id="create-user-foto" type="file" name="foto_profil" accept="image/jpeg,image/png,image/webp">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label" for="create-user-role">Role</label>
+                            <select class="form-select" name="role" id="create-user-role" data-admin-role-select>
+                                <option value="pengurus">Pengurus</option>
+                                <option value="admin">Admin</option>
+                                <option value="petugas_absensi">Petugas Absensi</option>
+                                <option value="kiai">Pengasuh</option>
+                                <option value="petugas_koperasi">Petugas Koperasi</option>
+                            </select>
+                        </div>
+                        <div class="col-12 d-none" data-admin-koperasi-wrap>
+                            <label class="form-label" for="create-user-koperasi">Koperasi</label>
+                            <select class="form-select" name="koperasi_id" id="create-user-koperasi">
+                                <option value="">— Pilih koperasi —</option>
+                                <?php foreach ($koperasiOptions as $kopOpt): ?>
+                                    <option value="<?= (int) $kopOpt['id'] ?>"><?= htmlspecialchars((string) $kopOpt['nama']) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                            <div class="form-text">Login username/password → langsung ke scan koperasi ini.</div>
+                        </div>
+                        <div class="col-12 form-check ms-1" data-admin-super-wrap>
+                            <input class="form-check-input" type="checkbox" id="is_super_admin" name="is_super_admin" value="1">
+                            <label class="form-check-label" for="is_super_admin">Jadikan Admin Super</label>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Batal</button>
+                    <button class="btn btn-success" type="submit">Simpan</button>
+                </div>
+            </form>
         </div>
     </div>
 </div>
@@ -624,6 +880,25 @@ require_once __DIR__ . '/../includes/header.php';
                                 <label class="form-check-label" for="is_super_admin_<?= $uid ?>">Jadikan Admin Super</label>
                             </div>
                             <div class="col-12">
+                                <label class="form-label">NIS santri (opsional)</label>
+                                <select class="form-select" name="santri_id">
+                                    <option value="0">Bukan santri / tidak ditautkan</option>
+                                    <?php foreach ($santriOpsi as $santriOpt): ?>
+                                        <option value="<?= (int) $santriOpt['id'] ?>" <?= (int) ($u['santri_id'] ?? 0) === (int) $santriOpt['id'] ? 'selected' : '' ?>>
+                                            <?= htmlspecialchars($santriOpt['nama_santri'] . ' (' . $santriOpt['nis'] . ')') ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                            <div class="col-12 form-check ms-1">
+                                <input class="form-check-input" type="checkbox" name="is_aktif" value="1" id="is_aktif_<?= $uid ?>" <?= (int) ($u['is_aktif'] ?? 1) === 1 ? 'checked' : '' ?> <?= $uid === $currentUserId ? 'disabled' : '' ?>>
+                                <label class="form-check-label" for="is_aktif_<?= $uid ?>">Akun aktif</label>
+                                <?php if ($uid === $currentUserId): ?>
+                                    <input type="hidden" name="is_aktif" value="1">
+                                    <div class="form-text">Akun sendiri tidak bisa dinonaktifkan.</div>
+                                <?php endif; ?>
+                            </div>
+                            <div class="col-12">
                                 <label class="form-label">Password baru</label>
                                 <input class="form-control" type="password" name="password" placeholder="Kosongkan jika tidak diubah">
                                 <div class="form-text">Biarkan kosong untuk mempertahankan password lama.</div>
@@ -635,6 +910,52 @@ require_once __DIR__ . '/../includes/header.php';
                         <button type="submit" class="btn btn-primary">Simpan perubahan</button>
                     </div>
                 </form>
+            </div>
+        </div>
+    </div>
+    <div class="modal fade" id="kerabatUserModal<?= $uid ?>" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Atur kerabat: <?= htmlspecialchars($u['nama']) ?></h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                </div>
+                <div class="modal-body">
+                    <form method="post" class="row g-2 align-items-end mb-3">
+                        <input type="hidden" name="action" value="kerabat_tambah">
+                        <input type="hidden" name="target_user_id" value="<?= $uid ?>">
+                        <div class="col-9">
+                            <label class="form-label small mb-1">Santri kerabat</label>
+                            <select class="form-select form-select-sm" name="santri_id" required>
+                                <option value="">Pilih santri</option>
+                                <?php foreach ($santriOpsi as $santriOpt): ?>
+                                    <option value="<?= (int) $santriOpt['id'] ?>"><?= htmlspecialchars($santriOpt['nama_santri'] . ' (' . $santriOpt['nis'] . ')') ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="col-3">
+                            <button class="btn btn-sm btn-primary w-100" type="submit">Tambah</button>
+                        </div>
+                    </form>
+                    <?php $kerabatModal = $kerabatMap[$uid] ?? []; ?>
+                    <?php if ($kerabatModal === []): ?>
+                        <p class="small text-muted mb-0">Belum ada santri kerabat pada akun ini.</p>
+                    <?php else: ?>
+                        <ul class="list-group list-group-flush">
+                            <?php foreach ($kerabatModal as $kr): ?>
+                                <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+                                    <span><?= htmlspecialchars((string) $kr['nama_santri']) ?> <span class="text-muted small"><?= htmlspecialchars((string) $kr['nis']) ?></span></span>
+                                    <form method="post" class="mb-0">
+                                        <input type="hidden" name="action" value="kerabat_hapus">
+                                        <input type="hidden" name="target_user_id" value="<?= $uid ?>">
+                                        <input type="hidden" name="santri_id" value="<?= (int) $kr['santri_id'] ?>">
+                                        <button class="btn btn-sm btn-outline-danger" type="submit">Hapus</button>
+                                    </form>
+                                </li>
+                            <?php endforeach; ?>
+                        </ul>
+                    <?php endif; ?>
+                </div>
             </div>
         </div>
     </div>
@@ -1053,6 +1374,12 @@ require_once __DIR__ . '/../includes/header.php';
             updateGroupCounts(form);
         });
 
+        <?php if ($openKerabatUserId > 0): ?>
+        const openKerabat = document.getElementById('kerabatUserModal<?= $openKerabatUserId ?>');
+        if (openKerabat && typeof bootstrap !== 'undefined') {
+            bootstrap.Modal.getOrCreateInstance(openKerabat).show();
+        }
+        <?php endif; ?>
         <?php if ($openAksesUserId > 0): ?>
         const openModal = document.getElementById('accessUserModal<?= $openAksesUserId ?>');
         if (openModal && typeof bootstrap !== 'undefined') {

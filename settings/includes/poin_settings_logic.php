@@ -6,9 +6,38 @@ require_once __DIR__ . '/../../helpers/app.php';
 
 require_roles(['admin', 'pengurus']);
 ensure_point_tables($pdo);
+ensure_pondok_settings_defaults($pdo);
 
 require_once __DIR__ . '/../../helpers/keaktifan_alpa_tanpa_scan.php';
 keaktifan_alpa_tanpa_scan_redirect_if_saved($pdo);
+
+require_once __DIR__ . '/../../helpers/penilaian_kehadiran_kredit.php';
+if (strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? '')) === 'POST'
+    && trim((string) ($_POST['action'] ?? '')) === 'save_kehadiran_kredit_bobot'
+) {
+    if (!function_exists('is_super_admin') || !is_super_admin()) {
+        set_flash('error', 'Hanya super admin yang dapat mengubah bobot kredit kehadiran.');
+    } else {
+        $bobotKredit = penilaian_kehadiran_kredit_simpan_bobot($pdo, [
+            'hadir' => $_POST['kehadiran_kredit_bobot_hadir'] ?? '',
+            'telat' => $_POST['kehadiran_kredit_bobot_telat'] ?? '',
+            'sakit' => $_POST['kehadiran_kredit_bobot_sakit'] ?? '',
+            'izin' => $_POST['kehadiran_kredit_bobot_izin'] ?? '',
+            'alpa' => $_POST['kehadiran_kredit_bobot_alpa'] ?? '',
+        ]);
+        set_flash(
+            'success',
+            'Bobot kredit uji coba disimpan. Hadir×' . penilaian_kehadiran_kredit_format_bobot($bobotKredit['hadir'])
+            . ', Telat×' . penilaian_kehadiran_kredit_format_bobot($bobotKredit['telat'])
+            . ', Sakit×' . penilaian_kehadiran_kredit_format_bobot($bobotKredit['sakit'])
+            . ', Izin×' . penilaian_kehadiran_kredit_format_bobot($bobotKredit['izin'])
+            . ', Alpa×' . penilaian_kehadiran_kredit_format_bobot($bobotKredit['alpa'])
+            . '. Rekap resmi tidak diubah.'
+        );
+    }
+    header('Location: ' . app_href('/settings/peraturan.php'));
+    exit;
+}
 
 $poinPostActions = ['save_auto', 'add_rule', 'delete_rule', 'add_sanction', 'delete_sanction', 'add_peringan', 'delete_peringan', 'add_pemberat', 'delete_pemberat'];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {

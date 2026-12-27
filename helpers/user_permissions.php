@@ -98,6 +98,7 @@ function user_permission_groups(): array
                 'santri_create' => 'Tambah / Edit Santri',
                 'santri_import' => 'Import Santri',
                 'santri_kartu_qr' => 'Lihat, Cetak & Unduh Kartu / QR Santri',
+                'pengurus_master' => 'Data Pengurus (NIP)',
                 'inventaris_barang' => 'Kelengkapan Barang Inventaris',
             ],
         ],
@@ -119,8 +120,9 @@ function user_permission_groups(): array
                 'perizinan_permohonan' => 'Perizinan — ajukan permohonan',
                 'izin_koordinator_ketertiban' => 'Izin — Koordinator Ketertiban',
                 'izin_awan_ketertiban' => "Izin — A'wan Ketertiban",
-                'izin_kabid_asrama' => 'Izin — Kabid Asrama (eskalasi)',
-                'izin_kabid_tugas' => 'Izin — Kabid (persetujuan izin tugas)',
+                'izin_kabid_asrama' => 'Izin — Kepala Bidang (eskalasi)',
+                'izin_kabid_tugas' => 'Izin — Kepala Bidang (persetujuan izin tugas)',
+                'izin_ketua_yayasan' => 'Izin — Ketua Yayasan',
             ],
         ],
         'kesehatan' => [
@@ -227,6 +229,7 @@ function user_permission_ui_item(string $key, string $fallbackLabel = ''): array
         'santri_create' => 'Tambah & Edit Data Santri',
         'santri_import' => 'Import Data Santri (Excel/CSV)',
         'santri_kartu_qr' => 'Lihat, Cetak & Unduh Kartu / QR Santri',
+        'pengurus_master' => 'Data Master Pengurus (NIP)',
         'inventaris_barang' => 'Kelengkapan Barang Inventaris',
         'presensi_scan' => 'Scan Presensi Kamera',
         'presensi_petugas_jamaah' => 'Kelola Petugas Jamaah (Imam, Petugas 1 & 2)',
@@ -238,8 +241,9 @@ function user_permission_ui_item(string $key, string $fallbackLabel = ''): array
         'perizinan_permohonan' => 'Ajukan Permohonan Izin',
         'izin_koordinator_ketertiban' => 'Persetujuan Koordinator Ketertiban',
         'izin_awan_ketertiban' => "Persetujuan A'wan Ketertiban",
-        'izin_kabid_asrama' => 'Eskalasi Kabid Asrama',
-        'izin_kabid_tugas' => 'Persetujuan Kabid Izin Tugas',
+        'izin_kabid_asrama' => 'Eskalasi Kepala Bidang',
+        'izin_kabid_tugas' => 'Persetujuan Kepala Bidang Izin Tugas',
+        'izin_ketua_yayasan' => 'Persetujuan Ketua Yayasan',
         'kesehatan' => 'Rekomendasi Kesehatan',
         'izin_koordinator_kesehatan' => 'Persetujuan Koordinator Kesehatan',
         'izin_awan_kesehatan' => "Persetujuan A'wan Kesehatan",
@@ -303,8 +307,9 @@ function user_permission_ui_item(string $key, string $fallbackLabel = ''): array
         'perizinan_permohonan' => 'Membuat permohonan izin baru untuk santri.',
         'izin_koordinator_ketertiban' => 'Menerima antrian persetujuan tahap Koordinator Ketertiban.',
         'izin_awan_ketertiban' => "Menerima antrian persetujuan tahap A'wan Ketertiban.",
-        'izin_kabid_asrama' => 'Menangani eskalasi izin ke Kabid Asrama.',
-        'izin_kabid_tugas' => 'Menyetujui izin tugas di tingkat Kabid.',
+        'izin_kabid_asrama' => 'Menangani eskalasi izin ke Kepala Bidang.',
+        'izin_kabid_tugas' => 'Menyetujui izin tugas di tingkat Kepala Bidang.',
+        'izin_ketua_yayasan' => 'Menyetujui izin pada tahap Ketua Yayasan.',
         'kesehatan' => 'Membuka rekomendasi dan catatan sie kesehatan.',
         'izin_koordinator_kesehatan' => 'Menerima antrian persetujuan tahap Koordinator Kesehatan.',
         'izin_awan_kesehatan' => "Menerima antrian persetujuan tahap A'wan Kesehatan.",
@@ -425,6 +430,7 @@ function user_permission_path_map_base(): array
         '/jadwal/edit.php' => 'jadwal',
         '/perizinan/edit.php' => 'perizinan',
         '/data/wali.php' => 'santri_index',
+        '/pengurus/index.php' => 'pengurus_master',
         '/settings/akses_mukimin.php' => 'santri_index',
         '/presensi/scan.php' => 'presensi_scan',
         '/presensi/jendela.php' => 'presensi_scan',
@@ -555,6 +561,7 @@ function user_permission_path_map_base(): array
         '/pembimbing/presensi.php' => 'presensi_scan',
         '/pembimbing/perizinan.php' => 'pembimbing_perizinan',
         '/rekap/santri_bagus.php' => 'rekap_keaktifan',
+        '/rekap/uji_persen_kredit.php' => 'rekap_keaktifan',
         '/yayasan/keaktifan_rekap.php' => 'rekap_keaktifan',
         '/pengasuh/dashboard.php' => 'rekap_keaktifan_hari',
         '/pengasuh/laporan_hari.php' => 'rekap_keaktifan_hari',
@@ -600,6 +607,7 @@ function user_permission_path_map_base(): array
         '/yayasan/dashboard.php' => 'yayasan',
         '/yayasan/pengurus.php' => 'yayasan',
         '/yayasan/sdm.php' => 'yayasan',
+        '/yayasan/struktur.php' => 'yayasan',
         '/yayasan/scan_musyawarah.php' => 'yayasan',
         '/yayasan/kartu_sdm.php' => 'yayasan',
         '/yayasan/musyawarah_presensi.php' => 'yayasan',
@@ -767,6 +775,7 @@ function user_permission_alt_keys_for_path(string $requestPath): array
             'izin_awan_ketertiban',
             'izin_kabid_asrama',
             'izin_kabid_tugas',
+            'izin_ketua_yayasan',
             'kesehatan',
         ],
         '/perizinan/cek_keluarga_ulang.php' => [
@@ -1153,6 +1162,122 @@ function user_acl_ensure_legacy_configured(PDO $pdo, int $userId): void
     }
 }
 
+/**
+ * Kunci pantau untuk role kiai (Pengasuh) non-super-admin.
+ *
+ * @return list<string>
+ */
+function user_permission_kiai_monitor_keys(): array
+{
+    return [
+        'dashboard',
+        'perizinan',
+        'santri_index',
+        'pengurus_master',
+        'kesehatan',
+        'rekap',
+        'rekap_keaktifan_hari',
+        'rekap_keaktifan',
+        'rekap_telat',
+        'rekap_perizinan',
+        'rekap_munawib',
+        'rekap_pembimbing',
+        'poin_rekap',
+        'keuangan_laporan',
+        'keuangan_cashless_laporan',
+        'keuangan_bos_laporan',
+        'akademik_hafalan',
+        'akademik_setoran',
+        'akademik_ikhtibar',
+        'pkpps_dashboard',
+        'pkpps_santri',
+        'pkpps_rekap',
+        'yayasan',
+    ];
+}
+
+function user_is_kiai_monitor(): bool
+{
+    if (!function_exists('is_super_admin')) {
+        require_once __DIR__ . '/../includes/auth.php';
+    }
+    if (function_exists('is_super_admin') && is_super_admin()) {
+        return false;
+    }
+
+    return strtolower((string) ($_SESSION['user']['role'] ?? '')) === 'kiai';
+}
+
+/**
+ * Path tulis/input yang tetap tertutup bagi kiai meski kunci pantau terbuka.
+ *
+ * @return list<string>
+ */
+function user_permission_kiai_write_paths(): array
+{
+    return [
+        '/santri/create.php',
+        '/santri/edit.php',
+        '/santri/import.php',
+        '/santri/hidmah.php',
+        '/santri/nonaktif_cepat.php',
+        '/santri/tingkatan_ta.php',
+        '/santri/mukimin_import.php',
+        '/santri/alumni_import.php',
+        '/santri/kartu.php',
+        '/santri/kartu_id.php',
+        '/santri/kartu_qr.php',
+        '/santri/kartu_batch.php',
+        '/santri/kartu_sementara.php',
+        '/santri/kartu_sementara_aktif.php',
+        '/settings/akses_mukimin.php',
+        '/pembimbing/setoran.php',
+        '/api/setoran/santri_scan.php',
+        '/pembimbing/tugas/buat.php',
+        '/pembimbing/tugas/nilai.php',
+        '/pembimbing/nilai_manual.php',
+        '/akademik/bait_kitab.php',
+        '/akademik/setoran_penerima.php',
+        '/akademik/setoran_petugas.php',
+        '/settings/skbt.php',
+        '/settings/ikhtibar_kriteria.php',
+        '/pkpps/import_santri.php',
+        '/pkpps/import.php',
+        '/pkpps/jadwal.php',
+        '/pkpps/tugas/buat.php',
+        '/pkpps/tugas/nilai.php',
+        '/poin/input.php',
+        '/perizinan/permohonan.php',
+        '/perizinan/keluar.php',
+        '/perizinan/saringan.php',
+        '/keuangan/saku.php',
+        '/keuangan/cashless.php',
+        '/keuangan/cashless_scan.php',
+        '/keuangan/cashless_setor.php',
+        '/keuangan/cashless_pin.php',
+        '/keuangan/perbaikan-saku.php',
+        '/keuangan/neraca-perbaikan.php',
+        '/keuangan/perbaikan-kas.php',
+        '/keuangan/perbaikan-data.php',
+        '/keuangan/perbaikan-input-dobel.php',
+    ];
+}
+
+function user_kiai_path_is_write(string $requestPath): bool
+{
+    $path = $requestPath;
+    if (function_exists('app_normalize_request_path')) {
+        $path = app_normalize_request_path($requestPath);
+    }
+    foreach (user_permission_kiai_write_paths() as $blocked) {
+        if ($blocked !== '' && str_contains($path, $blocked)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 /** Izin bawaan saat akun belum punya baris ACL (mis. pengurus lama sebelum migrasi). */
 function user_permission_default_keys_for_role(string $role): array
 {
@@ -1188,6 +1313,9 @@ function user_permission_default_keys_for_role(string $role): array
             $keys,
             static fn(string $k): bool => !in_array($k, ['settings_admin', 'santri_kartu_qr'], true)
         ));
+    }
+    if ($role === 'kiai') {
+        return user_permission_kiai_monitor_keys();
     }
 
     return ['dashboard'];

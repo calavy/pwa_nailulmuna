@@ -6,6 +6,7 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../helpers/app.php';
 require_once __DIR__ . '/../helpers/izin_alur.php';
+require_once __DIR__ . '/../helpers/user_kerabat_santri.php';
 
 require_roles(['admin', 'pengurus', 'petugas_absensi']);
 
@@ -27,7 +28,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     exit;
 }
 
+require_once __DIR__ . '/../helpers/izin_tahap_notif.php';
+izin_tahap_proses_antrian($pdo, 100);
 $baris = izin_alur_saringan_list($pdo, 100);
+user_kerabat_ensure_schema($pdo);
+$userLoginId = (int) ($_SESSION['user']['id'] ?? 0);
 
 $pageTitle = 'Saringan petugas';
 require_once __DIR__ . '/../includes/header.php';
@@ -60,6 +65,7 @@ require_once __DIR__ . '/../includes/header.php';
                 ? izin_alur_label_keluar((string) ($row['keluar_jenis'] ?? ''))
                 : 'Izin pulang';
             $khusus = (int) ($row['izin_khusus'] ?? 0) === 1;
+            $kunciKerabat = user_kerabat_santri_terkait($pdo, $userLoginId, (int) ($row['santri_id'] ?? 0));
             ?>
             <article class="card shadow-sm">
                 <div class="card-body">
@@ -82,6 +88,9 @@ require_once __DIR__ . '/../includes/header.php';
                     <?php if (trim((string) ($row['alasan_khusus'] ?? '')) !== ''): ?>
                         <p class="small mb-2">Alasan khusus: <?= htmlspecialchars((string) $row['alasan_khusus']) ?></p>
                     <?php endif; ?>
+                    <?php if ($kunciKerabat): ?>
+                        <div class="alert alert-warning small mb-0"><?= htmlspecialchars(user_kerabat_pesan_kunci()) ?></div>
+                    <?php else: ?>
                     <form method="post" class="row g-2 align-items-end">
                         <input type="hidden" name="izin_id" value="<?= (int) $row['id'] ?>">
                         <?php if ($boleh): ?>
@@ -108,6 +117,7 @@ require_once __DIR__ . '/../includes/header.php';
                             </div>
                         <?php endif; ?>
                     </form>
+                    <?php endif; ?>
                 </div>
             </article>
         <?php endforeach; ?>

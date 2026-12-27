@@ -16,7 +16,17 @@ function izin_bidang_sla_jam_awan(): int
 
 function izin_bidang_sla_jam_kabid_asrama(): int
 {
+    return 6;
+}
+
+function izin_bidang_sla_jam_ketua_yayasan(): int
+{
     return 12;
+}
+
+function izin_bidang_sla_jam_pengasuh(): int
+{
+    return 18;
 }
 
 /** @return list<string> */
@@ -67,6 +77,7 @@ function izin_bidang_permission_keys(): array
         'izin_awan_ketertiban',
         'izin_kabid_asrama',
         'izin_kabid_tugas',
+        'izin_ketua_yayasan',
     ];
 }
 
@@ -79,8 +90,9 @@ function izin_bidang_tahap_label(): array
         'awan_kesehatan' => "A'wan Kesehatan",
         'koordinator_ketertiban' => 'Koordinator Ketertiban',
         'awan_ketertiban' => "A'wan Ketertiban",
-        'kabid_asrama' => 'Kabid Asrama',
-        'kabid_tugas' => 'Kabid (izin tugas)',
+        'kabid_asrama' => 'Kepala Bidang',
+        'kabid_tugas' => 'Kepala Bidang (izin tugas)',
+        'ketua_yayasan' => 'Ketua Yayasan',
         'pengasuh' => 'Pengasuh',
         'selesai' => 'Selesai',
     ];
@@ -192,6 +204,7 @@ function izin_bidang_permission_untuk_tahap(string $tahap): array
         'awan_ketertiban' => ['izin_awan_ketertiban', 'izin_koordinator_ketertiban'],
         'kabid_asrama' => ['izin_kabid_asrama'],
         'kabid_tugas' => ['izin_kabid_tugas', 'izin_kabid_asrama'],
+        'ketua_yayasan' => ['izin_ketua_yayasan'],
         'pengasuh' => [],
         default => [],
     };
@@ -234,11 +247,10 @@ function izin_bidang_tahap_yang_boleh_user(): array
 {
     $semua = [
         'koordinator_kesehatan',
-        'awan_kesehatan',
         'koordinator_ketertiban',
-        'awan_ketertiban',
         'kabid_asrama',
         'kabid_tugas',
+        'ketua_yayasan',
         'pengasuh',
     ];
     $out = [];
@@ -273,6 +285,8 @@ function izin_bidang_antrikan(PDO $pdo, int $izinId, string $jenisIzin, bool $da
     izin_bidang_ensure($pdo);
     if ($darurat) {
         izin_bidang_set_tahap($pdo, $izinId, 'pengasuh', true);
+        require_once __DIR__ . '/izin_tahap_notif.php';
+        izin_tahap_setelah_masuk($pdo, $izinId);
 
         return [
             'tahap' => 'pengasuh',
@@ -282,6 +296,9 @@ function izin_bidang_antrikan(PDO $pdo, int $izinId, string $jenisIzin, bool $da
     $bidang = izin_bidang_untuk_jenis($jenisIzin);
     $tahap = izin_bidang_tahap_koordinator($bidang);
     izin_bidang_set_tahap($pdo, $izinId, $tahap, true);
+    require_once __DIR__ . '/izin_tahap_notif.php';
+    izin_tahap_setelah_masuk($pdo, $izinId);
+    $tahap = (string) (($pdo->query('SELECT tahap_izin FROM perizinan WHERE id = ' . (int) $izinId)->fetchColumn()) ?: $tahap);
     $label = izin_bidang_label_tahap($tahap);
     $extra = izin_bidang_perlu_kabid_tugas($jenisIzin, $keluarJenis)
         ? ' Setelah itu masih membutuhkan persetujuan Kabid untuk izin tugas.'
@@ -426,6 +443,10 @@ function izin_bidang_setujui(PDO $pdo, int $izinId, string $catatan = ''): array
     if (!izin_bidang_user_boleh_tahap($tahap)) {
         return ['ok' => false, 'message' => 'Anda tidak berwenang menyetujui pada tahap ' . izin_bidang_label_tahap($tahap) . '.'];
     }
+    require_once __DIR__ . '/user_kerabat_santri.php';
+    if (user_kerabat_santri_terkait($pdo, (int) $user['id'], (int) ($row['santri_id'] ?? 0))) {
+        return ['ok' => false, 'message' => user_kerabat_pesan_kunci()];
+    }
 
     $catatan = mb_substr(trim($catatan), 0, 500);
     $jenis = (string) ($row['jenis_izin'] ?? '');
@@ -452,11 +473,13 @@ function izin_bidang_setujui(PDO $pdo, int $izinId, string $catatan = ''): array
     // Dari koordinator/awan/kabid_asrama: TUGAS masih perlu kabid_tugas (kecuali sudah di tahap kabid_tugas / kabid_asrama menutup).
     $perluKabidTugas = izin_bidang_perlu_kabid_tugas($jenis, $keluarJenis);
     $tahapBidang = [
-        'koordinator_kesehatan', 'awan_kesehatan',
-        'koordinator_ketertiban', 'awan_ketertiban',
+        'koordinator_kesehatan',
+        'koordinator_ketertiban',
     ];
     if ($perluKabidTugas && in_array($tahap, $tahapBidang, true)) {
         izin_bidang_set_tahap($pdo, $izinId, 'kabid_tugas', false);
+        require_once __DIR__ . '/izin_tahap_notif.php';
+        izin_tahap_setelah_masuk($pdo, $izinId);
 
         return ['ok' => true, 'message' => 'Disetujui bidang. Menunggu Kabid untuk izin tugas.'];
     }
@@ -550,6 +573,10 @@ function izin_bidang_tolak(PDO $pdo, int $izinId, string $alasan): array
     if (!izin_bidang_user_boleh_tahap($tahap)) {
         return ['ok' => false, 'message' => 'Anda tidak berwenang menolak pada tahap ini.'];
     }
+    require_once __DIR__ . '/user_kerabat_santri.php';
+    if (user_kerabat_santri_terkait($pdo, (int) $user['id'], (int) ($row['santri_id'] ?? 0))) {
+        return ['ok' => false, 'message' => user_kerabat_pesan_kunci()];
+    }
 
     // Tolak perpanjangan pending: batalkan pending, izin aktif tetap.
     if ($pendingPerpanjang) {
@@ -588,36 +615,40 @@ function izin_bidang_tolak(PDO $pdo, int $izinId, string $alasan): array
 }
 
 /**
- * Eskalasi SLA: 6 jam koordinator→awan; 12 jam dari masuk bidang→kabid_asrama.
+ * Eskalasi SLA tanpa A'wan:
+ * 6 jam koordinator → kepala bidang;
+ * 12 jam sejak masuk bidang → ketua yayasan;
+ * 18 jam sejak masuk bidang → pengasuh.
  *
- * @return array{awan:int,kabid:int}
+ * @return array{awan:int,kabid:int,ketua:int,pengasuh:int}
  */
 function izin_bidang_eskalasi_sla(PDO $pdo): array
 {
     izin_bidang_ensure($pdo);
-    $hasil = ['awan' => 0, 'kabid' => 0];
+    $hasil = ['awan' => 0, 'kabid' => 0, 'ketua' => 0, 'pengasuh' => 0];
     if (!table_exists($pdo, 'perizinan') || !column_exists($pdo, 'perizinan', 'izin_tahap_masuk_at')) {
         return $hasil;
     }
 
-    $jamAwan = izin_bidang_sla_jam_awan();
-    $jamKabid = izin_bidang_sla_jam_kabid_asrama();
+    $pdo->exec('
+        UPDATE perizinan
+           SET tahap_izin = "kabid_asrama",
+               izin_tahap_masuk_at = NOW(),
+               izin_eskalasi_ke = "kabid_asrama"
+         WHERE approval_status = "PENDING"
+           AND tahap_izin IN ("awan_kesehatan", "awan_ketertiban")
+    ');
 
-    // 6 jam: koordinator → awan
-    $mapAwan = [
-        'koordinator_kesehatan' => 'awan_kesehatan',
-        'koordinator_ketertiban' => 'awan_ketertiban',
-    ];
-    foreach ($mapAwan as $dari => $ke) {
-        $st = $pdo->prepare('
+    $naik = static function (PDO $pdo, string $dariSql, string $ke, int $jam, string $jamKolom) : int {
+        $st = $pdo->query('
             SELECT id FROM perizinan
             WHERE approval_status = "PENDING"
-              AND tahap_izin = :dari
-              AND izin_tahap_masuk_at IS NOT NULL
-              AND TIMESTAMPDIFF(HOUR, izin_tahap_masuk_at, NOW()) >= :jam
+              AND tahap_izin IN (' . $dariSql . ')
+              AND ' . $jamKolom . ' IS NOT NULL
+              AND TIMESTAMPDIFF(HOUR, ' . $jamKolom . ', NOW()) >= ' . (int) $jam . '
         ');
-        $st->execute(['dari' => $dari, 'jam' => $jamAwan]);
-        foreach ($st->fetchAll(PDO::FETCH_COLUMN) ?: [] as $id) {
+        $n = 0;
+        foreach ($st ? ($st->fetchAll(PDO::FETCH_COLUMN) ?: []) : [] as $id) {
             $id = (int) $id;
             if ($id <= 0) {
                 continue;
@@ -627,40 +658,37 @@ function izin_bidang_eskalasi_sla(PDO $pdo): array
                    SET tahap_izin = :ke,
                        izin_tahap_masuk_at = NOW(),
                        izin_eskalasi_ke = :ke
-                 WHERE id = :id AND tahap_izin = :dari AND approval_status = "PENDING"
-            ')->execute(['ke' => $ke, 'id' => $id, 'dari' => $dari]);
-            $hasil['awan']++;
+                 WHERE id = :id AND approval_status = "PENDING"
+            ')->execute(['ke' => $ke, 'id' => $id]);
+            $n++;
+            require_once __DIR__ . '/izin_tahap_notif.php';
+            izin_tahap_setelah_masuk($pdo, $id);
         }
-    }
 
-    // 12 jam sejak masuk bidang: masih di koord/awan → kabid_asrama
-    $tahapEskalasi = [
-        'koordinator_kesehatan', 'awan_kesehatan',
-        'koordinator_ketertiban', 'awan_ketertiban',
-    ];
-    $in = '"' . implode('","', $tahapEskalasi) . '"';
-    $st = $pdo->query('
-        SELECT id, tahap_izin FROM perizinan
-        WHERE approval_status = "PENDING"
-          AND tahap_izin IN (' . $in . ')
-          AND izin_diajukan_bidang_at IS NOT NULL
-          AND TIMESTAMPDIFF(HOUR, izin_diajukan_bidang_at, NOW()) >= ' . (int) $jamKabid . '
-    ');
-    foreach ($st ? ($st->fetchAll(PDO::FETCH_ASSOC) ?: []) : [] as $row) {
-        $id = (int) ($row['id'] ?? 0);
-        if ($id <= 0) {
-            continue;
-        }
-        $pdo->prepare('
-            UPDATE perizinan
-               SET tahap_izin = "kabid_asrama",
-                   izin_tahap_masuk_at = NOW(),
-                   izin_eskalasi_ke = "kabid_asrama"
-             WHERE id = :id AND approval_status = "PENDING"
-               AND tahap_izin IN (' . $in . ')
-        ')->execute(['id' => $id]);
-        $hasil['kabid']++;
-    }
+        return $n;
+    };
+
+    $hasil['kabid'] = $naik(
+        $pdo,
+        '"koordinator_kesehatan","koordinator_ketertiban"',
+        'kabid_asrama',
+        izin_bidang_sla_jam_kabid_asrama(),
+        'izin_tahap_masuk_at'
+    );
+    $hasil['ketua'] = $naik(
+        $pdo,
+        '"kabid_asrama","kabid_tugas"',
+        'ketua_yayasan',
+        izin_bidang_sla_jam_ketua_yayasan(),
+        'izin_diajukan_bidang_at'
+    );
+    $hasil['pengasuh'] = $naik(
+        $pdo,
+        '"ketua_yayasan"',
+        'pengasuh',
+        izin_bidang_sla_jam_pengasuh(),
+        'izin_diajukan_bidang_at'
+    );
 
     return $hasil;
 }

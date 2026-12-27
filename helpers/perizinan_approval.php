@@ -1508,6 +1508,20 @@ function wa_izin_grup_fonte_enabled(PDO $pdo): bool
     return trim((string) app_setting($pdo, 'wa_izin_pembimbing_kirim_grup', '0')) === '1';
 }
 
+/** Catat alasan kirim grup izin dilewati, agar gagal kirim tidak diam. */
+function perizinan_wa_grup_skip_log(string $reason, int $izinId = 0, string $detail = ''): void
+{
+    $line = '[izin_grup_fonte] skip reason=' . $reason;
+    if ($izinId > 0) {
+        $line .= ' izin_id=' . $izinId;
+    }
+    $detail = trim($detail);
+    if ($detail !== '') {
+        $line .= ' ' . $detail;
+    }
+    error_log($line);
+}
+
 /**
  * @return array{pembimbing:int,grup:int,pengurus:int,total:int}
  */
@@ -2180,9 +2194,17 @@ function perizinan_kirim_wa_rombongan_disetujui(
     }
 
     $sentGrup = 0;
-    if (wa_otomatis_gateway_error($pdo) === null && wa_izin_grup_fonte_enabled($pdo)) {
+    $gwGrupErr = wa_otomatis_gateway_error($pdo);
+    if ($gwGrupErr !== null) {
+        perizinan_wa_grup_skip_log('gateway', $rombonganId, $gwGrupErr);
+    } elseif (!wa_izin_grup_fonte_enabled($pdo)) {
+        $skipReason = wa_izin_grup_fonte_targets($pdo) === '' ? 'no_target' : 'disabled';
+        perizinan_wa_grup_skip_log($skipReason, $rombonganId);
+    } else {
         $grupId = wa_izin_grup_fonte_targets($pdo);
-        if ($grupId !== '') {
+        if ($grupId === '') {
+            perizinan_wa_grup_skip_log('no_target', $rombonganId);
+        } else {
             $sentGrup = send_wa_bulk($pdo, $grupId, $msg, [
                 'kind' => 'izin',
                 'dedup_key' => $dedupBase . ':grup:approved',
@@ -2232,18 +2254,29 @@ function perizinan_kirim_wa_grup_fonte(
     int $approvedByUserId = 0
 ): int {
     require_once __DIR__ . '/wa_otomatis.php';
+    $izinIdSkip = (int) ($izinRow['id'] ?? $izinRow['izin_id'] ?? 0);
     if (!wa_otomatis_should_run($pdo, 'izin')) {
+        perizinan_wa_grup_skip_log('should_run', $izinIdSkip);
+
         return 0;
     }
-    if (wa_otomatis_gateway_error($pdo) !== null) {
+    $gwErr = wa_otomatis_gateway_error($pdo);
+    if ($gwErr !== null) {
+        perizinan_wa_grup_skip_log('gateway', $izinIdSkip, $gwErr);
+
         return 0;
     }
     if (!wa_izin_grup_fonte_enabled($pdo)) {
+        $skipReason = wa_izin_grup_fonte_targets($pdo) === '' ? 'no_target' : 'disabled';
+        perizinan_wa_grup_skip_log($skipReason, $izinIdSkip);
+
         return 0;
     }
 
     $grupId = wa_izin_grup_fonte_targets($pdo);
     if ($grupId === '') {
+        perizinan_wa_grup_skip_log('no_target', $izinIdSkip);
+
         return 0;
     }
 
@@ -2781,8 +2814,21 @@ function perizinan_notif_queue_push(PDO $pdo, string $kind, array $payload): voi
                 'k' => $kind,
                 'p' => json_encode($payload, JSON_UNESCAPED_UNICODE),
             ]);
+        perizinan_notif_queue_jadwalkan($pdo);
     } catch (Throwable $e) {
         error_log('[perizinan_notif_queue] push: ' . $e->getMessage());
+    }
+}
+
+function perizinan_notif_queue_unclaim(PDO $pdo, int $id): void
+{
+    if ($id <= 0 || !column_exists($pdo, 'perizinan_notif_queue', 'claimed_at')) {
+        return;
+    }
+    try {
+        $pdo->prepare('UPDATE perizinan_notif_queue SET claimed_at = NULL WHERE id = :id')->execute(['id' => $id]);
+    } catch (Throwable $e) {
+        error_log('[perizinan_notif_queue] unclaim: ' . $e->getMessage());
     }
 }
 
@@ -2792,11 +2838,18 @@ function perizinan_notif_queue_proses(PDO $pdo, int $limit = 5): int
     if (!table_exists($pdo, 'perizinan_notif_queue')) {
         return 0;
     }
+    require_once __DIR__ . '/wa_otomatis.php';
+    $gwErr = wa_otomatis_gateway_error($pdo);
+    if ($gwErr !== null) {
+        error_log('[perizinan_notif_queue] tahan antrean reason=gateway ' . $gwErr);
+
+        return 0;
+    }
     $limit = max(1, min(20, $limit));
     $hasClaimCol = column_exists($pdo, 'perizinan_notif_queue', 'claimed_at');
     $sql = 'SELECT id, kind, payload FROM perizinan_notif_queue';
     if ($hasClaimCol) {
-        $sql .= ' WHERE claimed_at IS NULL';
+        $sql .= ' WHERE claimed_at IS NULL OR claimed_at < DATE_SUB(NOW(), INTERVAL 10 MINUTE)';
     }
     $sql .= ' ORDER BY id ASC LIMIT ' . $limit;
     $st = $pdo->query($sql);
@@ -2811,7 +2864,8 @@ function perizinan_notif_queue_proses(PDO $pdo, int $limit = 5): int
             $claim = $pdo->prepare('
                 UPDATE perizinan_notif_queue
                    SET claimed_at = NOW()
-                 WHERE id = :id AND claimed_at IS NULL
+                 WHERE id = :id
+                   AND (claimed_at IS NULL OR claimed_at < DATE_SUB(NOW(), INTERVAL 10 MINUTE))
             ');
             $claim->execute(['id' => $id]);
             if ($claim->rowCount() <= 0) {
@@ -2840,19 +2894,58 @@ function perizinan_notif_queue_proses(PDO $pdo, int $limit = 5): int
             } else {
                 perizinan_kirim_notif_setelah_disetujui($pdo, $payload);
             }
+            $gwAfter = wa_otomatis_gateway_error($pdo);
+            if ($gwAfter !== null) {
+                error_log('[perizinan_notif_queue] tahan id=' . $id . ' reason=gateway ' . $gwAfter);
+                perizinan_notif_queue_unclaim($pdo, $id);
+                continue;
+            }
             $n++;
+            $pdo->prepare('DELETE FROM perizinan_notif_queue WHERE id = :id')->execute(['id' => $id]);
         } catch (Throwable $e) {
             error_log('[perizinan_notif_queue] proses: ' . $e->getMessage());
+            perizinan_notif_queue_unclaim($pdo, $id);
         }
-        $pdo->prepare('DELETE FROM perizinan_notif_queue WHERE id = :id')->execute(['id' => $id]);
     }
 
     return $n;
 }
 
-/** Redirect setelah Setujui — tidak mengirim WA di request ini. */
+/** Proses antrean izin + drain outbound setelah response, tanpa menunggu cron. */
+function perizinan_notif_queue_jadwalkan(PDO $pdo): void
+{
+    static $scheduled = false;
+    if ($scheduled) {
+        return;
+    }
+    $scheduled = true;
+
+    register_shutdown_function(static function () use ($pdo): void {
+        if (function_exists('fastcgi_finish_request')) {
+            @fastcgi_finish_request();
+        }
+        try {
+            perizinan_notif_queue_proses($pdo, 8);
+            require_once __DIR__ . '/wa_otomatis.php';
+            if (!function_exists('wa_outbound_drain')) {
+                require_once __DIR__ . '/wa_outbound_dispatch.php';
+            }
+            if (function_exists('wa_outbound_drain') && function_exists('wa_outbound_global_budget_per_tick')) {
+                wa_outbound_drain($pdo, wa_outbound_global_budget_per_tick($pdo));
+            }
+        } catch (Throwable $e) {
+            error_log('[perizinan_notif_queue] jadwal: ' . $e->getMessage());
+        }
+    });
+}
+
+/** Redirect setelah Setujui — WA diproses setelah response terkirim. */
 function perizinan_redirect_lalu_notif(string $url): void
 {
+    global $pdo;
+    if ($pdo instanceof PDO) {
+        perizinan_notif_queue_jadwalkan($pdo);
+    }
     if (session_status() === PHP_SESSION_ACTIVE) {
         session_write_close();
     }

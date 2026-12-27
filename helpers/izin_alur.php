@@ -179,10 +179,13 @@ function izin_alur_pulang_setelah_ajukan(
     if ($tahap === 'pengasuh') {
         $pesan = 'Jalur darurat: permohonan langsung menunggu keputusan Pengasuh.';
     } elseif ($khusus === 1) {
-        $pesan = 'Permohonan lebih dari satu hari menjadi izin khusus. Setelah saringan petugas, Koordinator Kesehatan (fallback A\'wan Kesehatan 6 jam) yang menangani.';
+        $pesan = 'Permohonan lebih dari satu hari menjadi izin khusus. Setelah saringan petugas, Koordinator Kesehatan yang menangani.';
     } else {
-        $pesan = 'Permohonan menunggu saringan petugas, lalu Koordinator Ketertiban (fallback A\'wan Ketertiban 6 jam). Petugas tidak dapat melewati syarat alpa.';
+        $pesan = 'Permohonan menunggu saringan petugas, lalu Koordinator Ketertiban. Petugas tidak dapat melewati syarat alpa.';
     }
+
+    require_once __DIR__ . '/izin_tahap_notif.php';
+    izin_tahap_setelah_masuk($pdo, $izinId);
 
     return ['tahap' => $tahap, 'ditolak' => false, 'message' => $pesan];
 }
@@ -413,6 +416,16 @@ function izin_alur_ajukan_keluar(PDO $pdo, array $santriIds, array $post, int $u
         return ['ok' => false, 'message' => 'Gagal menyimpan izin keluar: ' . $e->getMessage()];
     }
 
+    require_once __DIR__ . '/izin_tahap_notif.php';
+    foreach ($ids as $izinBaruId) {
+        $stTahap = $pdo->prepare('SELECT tahap_izin, approval_status FROM perizinan WHERE id = :id LIMIT 1');
+        $stTahap->execute(['id' => (int) $izinBaruId]);
+        $rowTahap = $stTahap->fetch(PDO::FETCH_ASSOC) ?: [];
+        if (strtoupper((string) ($rowTahap['approval_status'] ?? '')) === 'PENDING') {
+            izin_tahap_setelah_masuk($pdo, (int) $izinBaruId);
+        }
+    }
+
     $menunggu = count($ids) - $ditolak;
     $pesan = $menunggu > 0
         ? $menunggu . ' izin keluar menunggu saringan petugas. Pengasuh hanya menerima ringkasan, tidak menyetujui satu per satu.'
@@ -489,6 +502,10 @@ function izin_alur_petugas_teruskan(PDO $pdo, int $izinId, int $saranHari, strin
     }
     if ((string) ($row['tahap_izin'] ?? '') !== 'petugas') {
         return ['ok' => false, 'message' => 'Permohonan ini tidak ada di saringan petugas.'];
+    }
+    require_once __DIR__ . '/user_kerabat_santri.php';
+    if (user_kerabat_santri_terkait($pdo, (int) $user['id'], (int) ($row['santri_id'] ?? 0))) {
+        return ['ok' => false, 'message' => user_kerabat_pesan_kunci()];
     }
     if ((string) ($row['jalur_izin'] ?? '') === 'keluar') {
         return izin_alur_petugas_loloskan_keluar($pdo, $row, $catatan);
@@ -591,9 +608,10 @@ function izin_alur_petugas_loloskan_keluar(PDO $pdo, array $row, string $catatan
     $user = izin_alur_user_sekarang();
     $grup = trim((string) ($row['keluar_grup'] ?? ''));
     $ids = [(int) ($row['id'] ?? 0)];
+    require_once __DIR__ . '/user_kerabat_santri.php';
     if ($grup !== '') {
         $st = $pdo->prepare('
-            SELECT id, melewati_syarat_alpa
+            SELECT id, santri_id, melewati_syarat_alpa
             FROM perizinan
             WHERE keluar_grup = :grup AND approval_status = "PENDING" AND tahap_izin = "petugas"
         ');
@@ -602,6 +620,9 @@ function izin_alur_petugas_loloskan_keluar(PDO $pdo, array $row, string $catatan
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) ?: [] as $anggota) {
             if ((int) ($anggota['melewati_syarat_alpa'] ?? 0) === 1) {
                 return ['ok' => false, 'message' => 'Ada anggota rombongan yang tidak lolos syarat alpa. Petugas tidak dapat melewatinya.'];
+            }
+            if (user_kerabat_santri_terkait($pdo, (int) $user['id'], (int) ($anggota['santri_id'] ?? 0))) {
+                return ['ok' => false, 'message' => user_kerabat_pesan_kunci()];
             }
             $ids[] = (int) ($anggota['id'] ?? 0);
         }
@@ -636,7 +657,7 @@ function izin_alur_petugas_loloskan_keluar(PDO $pdo, array $row, string $catatan
     return [
         'ok' => true,
         'message' => $jumlah . ' izin keluar lolos saringan petugas dan menunggu Koordinator Ketertiban'
-            . ' (fallback A\'wan Ketertiban 6 jam; Kabid Asrama 12 jam).',
+            . ' Eskalasi berikutnya: Kepala Bidang, Ketua Yayasan, lalu Pengasuh.',
     ];
 }
 
@@ -655,6 +676,10 @@ function izin_alur_petugas_tolak(PDO $pdo, int $izinId, string $alasan): array
     $row = $st->fetch(PDO::FETCH_ASSOC);
     if (!is_array($row) || (string) ($row['tahap_izin'] ?? '') !== 'petugas') {
         return ['ok' => false, 'message' => 'Permohonan tidak ada di saringan petugas.'];
+    }
+    require_once __DIR__ . '/user_kerabat_santri.php';
+    if (user_kerabat_santri_terkait($pdo, (int) $user['id'], (int) ($row['santri_id'] ?? 0))) {
+        return ['ok' => false, 'message' => user_kerabat_pesan_kunci()];
     }
     $alasan = trim($alasan);
     if ($alasan === '') {

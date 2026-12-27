@@ -8,6 +8,23 @@ require_once __DIR__ . '/app_path.php';
 function app_hub_registry(): array
 {
     return [
+        'keuangan_ringkasan' => [
+            'title' => 'Ringkasan Keuangan',
+            'landing' => '/keuangan/index.php',
+            'tabs' => [
+                ['path' => '/keuangan/index.php', 'label' => 'Dashboard'],
+                ['path' => '/keuangan/neraca.php', 'label' => 'Neraca'],
+                ['path' => '/keuangan/neraca-perbaikan.php', 'label' => 'Saran neraca'],
+                ['path' => '/keuangan/arus-kas.php', 'label' => 'Arus kas'],
+                ['path' => '/keuangan/rekap-kas-bulan.php', 'label' => 'Rekap kas'],
+                ['path' => '/keuangan/offline-data.php', 'label' => 'Data offline'],
+                ['path' => '/pembayaran/rekap_pos.php', 'label' => 'Rekap POS'],
+                ['path' => '/pembayaran/laporan.php', 'label' => 'Laporan syahriyah'],
+                ['path' => '/pembayaran/kartu_syahriyah_santri.php', 'label' => 'Kartu pembayaran'],
+                ['path' => '/pembayaran/laporan_kopsa_per_santri.php', 'label' => 'KOPSA'],
+                ['path' => '/rekap/pembimbing.php', 'label' => 'Payroll'],
+            ],
+        ],
         'keuangan_transaksi' => [
             'title' => 'Pembayaran & Tagihan',
             'landing' => '/keuangan/pembayaran.php',
@@ -16,7 +33,14 @@ function app_hub_registry(): array
                 ['path' => '/pembayaran/cek_pembayaran.php', 'label' => 'Cek pembayaran'],
                 ['path' => '/pembayaran/tagihan_syahriyah.php', 'label' => 'Status tagihan'],
                 ['path' => '/keuangan/tagihan_wali.php', 'label' => 'Tagihan ke wali'],
+                ['path' => '/keuangan/pemasukan.php', 'label' => 'Pemasukan'],
+                ['path' => '/keuangan/pengeluaran.php', 'label' => 'Pengeluaran'],
                 ['path' => '/keuangan/riwayat_pembayaran.php', 'label' => 'Riwayat masuk & keluar'],
+                ['path' => '/keuangan/impor-ekspor.php', 'label' => 'Impor / ekspor'],
+                ['path' => '/keuangan/perbaikan-kas.php', 'label' => 'Perbaikan kas'],
+                ['path' => '/keuangan/perbaikan-input-dobel.php', 'label' => 'Input dobel'],
+                ['path' => '/keuangan/talangan.php', 'label' => 'Talangan'],
+                ['path' => '/keuangan/sipna.php', 'label' => 'SIPNa'],
             ],
         ],
         'keuangan_kas' => [
@@ -42,6 +66,58 @@ function app_hub_registry(): array
                 ['path' => '/keuangan/cashless_pin.php', 'label' => 'Rekap saldo & PIN'],
                 ['path' => '/keuangan/cashless_scan.php', 'label' => 'Top up / scan'],
                 ['path' => '/keuangan/cashless_setor.php', 'label' => 'Setor harian'],
+                ['path' => '/keuangan/perbaikan-saku.php', 'label' => 'Perbaikan saku'],
+            ],
+        ],
+        'keuangan_bos' => [
+            'title' => 'Keuangan BOS',
+            'landing' => '/keuangan-bos/index.php',
+            'match_prefixes' => ['/keuangan-bos/'],
+            'tabs' => [
+                ['path' => '/keuangan-bos/index.php', 'label' => 'Dashboard'],
+                ['path' => '/keuangan-bos/pengeluaran.php', 'label' => 'Pengeluaran'],
+                ['path' => '/keuangan-bos/riwayat.php', 'label' => 'Riwayat'],
+                ['path' => '/keuangan-bos/laporan-bku.php', 'label' => 'BKU'],
+                ['path' => '/keuangan-bos/laporan-lra.php', 'label' => 'LRA'],
+                ['path' => '/keuangan-bos/pengaturan.php', 'label' => 'Pengaturan'],
+                ['path' => '/keuangan-bos/pengaturan-pos.php', 'label' => 'Pos'],
+            ],
+        ],
+        'keuangan_pengaturan' => [
+            'title' => 'Pengaturan Keuangan',
+            'landing' => '/keuangan/pengaturan.php',
+            'tabs' => [
+                ['path' => '/keuangan/pengaturan.php', 'label' => 'Pengaturan'],
+                ['path' => '/keuangan/panduan.php', 'label' => 'Panduan'],
+                ['path' => '/keuangan/inventaris.php', 'label' => 'Inventaris aset'],
+            ],
+        ],
+        'jadwal_scan' => [
+            'title' => 'Jadwal & Scan',
+            'landing' => '/jadwal/index.php',
+            'tabs' => [
+                ['path' => '/jadwal/index.php', 'label' => 'Jadwal'],
+                ['path' => '/jadwal/kegiatan.php', 'label' => 'Kegiatan'],
+                ['path' => '/jadwal/import.php', 'label' => 'Import jadwal'],
+                ['path' => '/presensi/scan.php', 'label' => 'Scan'],
+                ['path' => '/presensi/jendela.php', 'label' => 'Jendela'],
+                ['path' => '/presensi/perangkat.php', 'label' => 'Perangkat'],
+                ['path' => '/presensi/petugas.php', 'label' => 'Petugas'],
+                ['path' => '/presensi/kegiatan_khusus.php', 'label' => 'Kegiatan khusus'],
+                ['path' => '/presensi/kedatangan.php', 'label' => 'Kedatangan'],
+                ['path' => '/presensi/kedatangan_scan.php', 'label' => 'Scan kedatangan'],
+            ],
+        ],
+        'santri_data' => [
+            'title' => 'Data Santri',
+            'landing' => '/santri/index.php',
+            'tabs' => [
+                ['path' => '/santri/index.php', 'label' => 'Santri aktif'],
+                ['path' => '/santri/mukimin.php', 'label' => 'Mukimin'],
+                ['path' => '/santri/hidmah.php', 'label' => 'Hidmah'],
+                ['path' => '/santri/tingkatan_ta.php', 'label' => 'Tingkatan TA'],
+                ['path' => '/santri/import.php', 'label' => 'Import'],
+                ['path' => '/santri/kartu_sementara_aktif.php', 'label' => 'Kartu sementara'],
             ],
         ],
         'setoran_hafalan' => [
@@ -117,6 +193,9 @@ function app_hub_registry(): array
                 ['path' => '/perizinan/izin_tetap.php', 'label' => 'Izin tetap'],
                 ['path' => '/perizinan/izin_rombongan.php', 'label' => 'Izin rombongan'],
                 ['path' => '/perizinan/laporan_petugas.php', 'label' => 'Laporan petugas'],
+                ['path' => '/admin/surat_nomor.php', 'label' => 'Nomor surat'],
+                ['path' => '/admin/rekap_surat_izin.php', 'label' => 'Rekap surat izin'],
+                ['path' => '/admin/rekap_surat_sp.php', 'label' => 'Rekap surat SP'],
             ],
         ],
         'kalender_ta' => [
@@ -199,6 +278,12 @@ function app_hub_tab_allowed(PDO $pdo, string $tabPath, array $permissionPathMap
     }
     if (!function_exists('app_acl_menu_path_allowed')) {
         require_once __DIR__ . '/app.php';
+    }
+    if (!function_exists('user_is_kiai_monitor')) {
+        require_once __DIR__ . '/user_permissions.php';
+    }
+    if (user_is_kiai_monitor() && user_kiai_path_is_write($tabPath)) {
+        return false;
     }
 
     return app_acl_menu_path_allowed($tabPath, $permissionPathMap, $allowedMap);

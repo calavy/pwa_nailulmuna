@@ -29,8 +29,9 @@ izin_bidang_ensure($pdo);
 $hasil = izin_bidang_eskalasi_sla($pdo);
 
 echo '[' . date('Y-m-d H:i:s') . "] db={$db} mode={$mode}"
-    . ' eskalasi_awan=' . (int) $hasil['awan']
-    . ' eskalasi_kabid_asrama=' . (int) $hasil['kabid']
+    . ' eskalasi_kabid=' . (int) $hasil['kabid']
+    . ' eskalasi_ketua=' . (int) ($hasil['ketua'] ?? 0)
+    . ' eskalasi_pengasuh=' . (int) ($hasil['pengasuh'] ?? 0)
     . PHP_EOL;
 
 exit(0);

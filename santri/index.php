@@ -9,7 +9,10 @@ require_once __DIR__ . '/../helpers/santri_list_sort.php';
 require_once __DIR__ . '/../helpers/santri_foto.php';
 
 require_roles(['admin', 'pengurus']);
+require_once __DIR__ . '/../helpers/user_permissions.php';
 $canSantriKartuQr = user_can_santri_kartu_qr();
+$canSantriCreate = user_can_access_permission_key('santri_create') && !user_is_kiai_monitor();
+$canSantriImport = user_can_access_permission_key('santri_import') && !user_is_kiai_monitor();
 santri_list_sort_mode($_GET['santri_sort'] ?? null);
 require_once __DIR__ . '/../helpers/santri_keluar.php';
 require_once __DIR__ . '/../helpers/kelas_ruangan.php';
@@ -86,10 +89,25 @@ require_once __DIR__ . '/../includes/header.php';
     <div class="d-flex flex-wrap gap-2">
         <a href="/santri/semua_jati.php" class="btn btn-outline-primary btn-sm">Data induk</a>
         <a href="/santri/mukimin.php" class="btn btn-outline-secondary btn-sm">Data Mukimin</a>
+        <?php if (!user_is_kiai_monitor()): ?>
+        <a href="/santri/hidmah.php" class="btn btn-outline-secondary btn-sm">Hidmah</a>
+        <?php endif; ?>
+        <?php if (!user_is_kiai_monitor()): ?>
+        <a href="/santri/tingkatan_ta.php" class="btn btn-outline-secondary btn-sm">Tingkatan TA</a>
+        <?php endif; ?>
+        <?php if ($canSantriKartuQr): ?>
+        <a href="/santri/kartu_sementara_aktif.php" class="btn btn-outline-secondary btn-sm">Kartu sementara</a>
+        <?php endif; ?>
+        <?php if ($canSantriCreate): ?>
         <a href="/santri/keluar.php" class="btn btn-outline-danger btn-sm" data-sdm-modal="/santri/keluar.php" data-sdm-title="Administrasi keluar">Administrasi keluar</a>
+        <?php endif; ?>
         <a href="/santri/export_excel.php" class="btn btn-outline-primary btn-sm" title="CSV UTF-8">Export</a>
+        <?php if ($canSantriImport): ?>
         <a href="/santri/import.php" class="btn btn-outline-success btn-sm"><i class="fa-solid fa-file-import me-1"></i> Import Excel</a>
+        <?php endif; ?>
+        <?php if ($canSantriCreate): ?>
         <a href="/santri/create.php" class="btn btn-success btn-sm" data-sdm-modal="/santri/create.php" data-sdm-title="Tambah santri">+ Tambah</a>
+        <?php endif; ?>
     </div>
 </div>
 
@@ -253,6 +271,7 @@ require_once __DIR__ . '/../includes/header.php';
                                     <?php endif; ?>
                                     <div class="santri-aksi-row">
                                         <a href="<?= htmlspecialchars(app_href('/santri/riwayat.php?id=' . $sid)) ?>" class="btn btn-outline-info btn-santri-mini">Riwayat</a>
+                                        <?php if ($canSantriCreate): ?>
                                         <a href="<?= htmlspecialchars(app_href('/santri/edit.php?id=' . $sid)) ?>"
                                            class="btn btn-warning btn-santri-mini"
                                            data-sdm-modal="<?= htmlspecialchars(app_href('/santri/edit.php?id=' . $sid)) ?>"
@@ -261,6 +280,7 @@ require_once __DIR__ . '/../includes/header.php';
                                             <a href="<?= htmlspecialchars(app_href('/santri/nonaktif_cepat.php?id=' . $sid)) ?>" class="btn btn-outline-danger btn-santri-mini">Status</a>
                                             <a href="<?= htmlspecialchars(app_href('/santri/delete.php?id=' . $sid)) ?>" class="btn btn-danger btn-santri-mini" onclick="return confirm('Hapus data ini?')">Hapus</a>
                                         </span>
+                                        <?php endif; ?>
                                     </div>
                                 </div>
                             </td>

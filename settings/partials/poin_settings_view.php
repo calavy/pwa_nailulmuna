@@ -1,4 +1,5 @@
 ﻿<?php require __DIR__ . '/../../includes/partials/keaktifan_alpa_tanpa_scan_toggle.php'; ?>
+<?php require __DIR__ . '/kehadiran_kredit_bobot.php'; ?>
 
 <div class="row g-3 mb-4">
     <div class="col-6 col-md-3">

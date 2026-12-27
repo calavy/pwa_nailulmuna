@@ -336,6 +336,8 @@ function perizinan_perpanjang_izin(
             'alasan' => mb_substr($alasanPerpanjangan, 0, 500),
             'id' => $izinId,
         ]);
+        require_once __DIR__ . '/izin_tahap_notif.php';
+        izin_tahap_setelah_masuk($pdo, $izinId);
         $tglFormatted = function_exists('app_format_tanggal_id')
             ? app_format_tanggal_id($tglBaru)
             : $tglBaru;

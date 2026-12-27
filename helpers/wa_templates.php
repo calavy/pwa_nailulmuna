@@ -168,6 +168,19 @@ function wa_template_definitions(): array
                 . "Mohon tugaskan munawib via *Data Munawib* / penugasan manual.\n\n"
                 . "_{nama_ponpes}_",
         ],
+        'izin_menunggu_tahap' => [
+            'label' => 'Izin menunggu proses tahap',
+            'hint' => 'Dikirim ke pengurus yang berwenang saat izin masuk saringan, koordinator, A\'wan, Kabid, atau Pengasuh.',
+            'placeholders' => '{nama_santri}, {nis}, {jenis_izin}, {tahap}, {tanggal_mulai}, {tanggal_selesai}, {tautan}, {nama_ponpes}',
+            'default' => "*IZIN MENUNGGU PROSES*\n\n"
+                . "Ada permohonan izin yang menunggu tindakan Anda.\n\n"
+                . "• Santri: *{nama_santri}* ({nis})\n"
+                . "• Jenis: *{jenis_izin}*\n"
+                . "• Tahap: *{tahap}*\n"
+                . "• Tanggal: *{tanggal_mulai}* s/d *{tanggal_selesai}*\n\n"
+                . "Buka: {tautan}\n\n"
+                . "_{nama_ponpes}_",
+        ],
         'pengajuan_izin_pengasuh' => [
             'label' => 'Pengajuan izin syar\'i → pengasuh (PENDING)',
             'hint' => 'Antrean pengasuh. Untuk SAKIT, {alasan} diisi teks rahasia (bukan gejala). {judul_extra_baris} untuk perpanjangan.',

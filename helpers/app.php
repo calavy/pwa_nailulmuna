@@ -825,6 +825,11 @@ function pondok_settings_defaults(): array
         'penilaian_bobot_sakit' => '1',
         'penilaian_bobot_telat' => '3',
         'penilaian_bobot_hadir' => '1',
+        'kehadiran_kredit_bobot_hadir' => '1',
+        'kehadiran_kredit_bobot_telat' => '0.75',
+        'kehadiran_kredit_bobot_sakit' => '0.75',
+        'kehadiran_kredit_bobot_izin' => '0.5',
+        'kehadiran_kredit_bobot_alpa' => '0',
         'izin_perpanjangan_max_hari' => '7',
         'izin_perpanjangan_jenis' => 'SAKIT,KELUAR',
         'izin_alpa_batas_enabled' => '1',
@@ -4087,11 +4092,6 @@ function user_has_acl_permission_matrix(PDO $pdo): bool
         return false;
     }
 
-    $role = strtolower((string) ($_SESSION['user']['role'] ?? ''));
-    if (in_array($role, ['kiai'], true)) {
-        return false;
-    }
-
     return (int) ($_SESSION['user']['is_super_admin'] ?? 0) !== 1
         && table_exists($pdo, 'user_access_permissions');
 }
@@ -4125,9 +4125,16 @@ function get_allowed_permission_key_map(PDO $pdo): ?array
         return [];
     }
 
-    $cacheKey = 'acl_map_v2_' . $userId;
+    $cacheKey = 'acl_map_v3_' . $userId;
     $revKey = 'acl_map_rev_' . $userId;
     $role = strtolower((string) ($_SESSION['user']['role'] ?? ''));
+    if ($role === 'kiai') {
+        if (!function_exists('user_permission_kiai_monitor_keys')) {
+            require_once __DIR__ . '/user_permissions.php';
+        }
+
+        return app_acl_normalize_allowed_map(array_flip(user_permission_kiai_monitor_keys()));
+    }
     if (!function_exists('user_acl_is_explicitly_configured')) {
         require_once __DIR__ . '/user_permissions.php';
     }
@@ -4174,14 +4181,6 @@ function get_allowed_permission_key_map(PDO $pdo): ?array
 
     if ($allowedKeys === [] && $role === 'admin' && !$aclExplicit) {
         return null;
-    }
-
-    if ($role === 'kiai' && !$aclExplicit) {
-        foreach (['rekap_keaktifan_hari', 'rekap_keaktifan'] as $kiaiKey) {
-            if (!in_array($kiaiKey, $allowedKeys, true)) {
-                $allowedKeys[] = $kiaiKey;
-            }
-        }
     }
 
     $map = app_acl_normalize_allowed_map(array_flip($allowedKeys));
@@ -4604,7 +4603,7 @@ function filter_menu_items_by_acl(PDO $pdo, array $menuItems, array $permissionP
     $userId = (int) ($_SESSION['user']['id'] ?? 0);
 
     $menuSig = md5(implode('|', array_keys($menuItems)));
-    $cacheKey = 'menu_items_acl_' . $userId;
+    $cacheKey = 'menu_items_acl_v4_' . $userId;
     $sigKey = 'menu_items_acl_sig_' . $userId;
     if (
         $userId > 0
@@ -4640,6 +4639,13 @@ function filter_menu_items_by_acl(PDO $pdo, array $menuItems, array $permissionP
                     && user_can_view_pengasuh_dashboard();
             }
 
+            if (!function_exists('user_is_kiai_monitor')) {
+                require_once __DIR__ . '/user_permissions.php';
+            }
+            if (user_is_kiai_monitor() && user_kiai_path_is_write($path)) {
+                return false;
+            }
+
             return app_acl_menu_path_allowed($path, $permissionPathMap, $allowedMap);
         },
         ARRAY_FILTER_USE_BOTH
@@ -4668,6 +4674,35 @@ function enforce_route_acl_or_redirect(PDO $pdo, string $requestPath, array $per
     $role = strtolower((string) ($_SESSION['user']['role'] ?? ''));
     if ($role === 'kiai' && app_acl_is_pengasuh_route($requestPath)) {
         return;
+    }
+    if (!function_exists('user_is_kiai_monitor')) {
+        require_once __DIR__ . '/user_permissions.php';
+    }
+    if (user_is_kiai_monitor() && user_kiai_path_is_write($requestPath)) {
+        require_once __DIR__ . '/../includes/auth.php';
+        set_flash('error', 'Akun Pengasuh hanya dapat memantau halaman ini.');
+        auth_redirect_access_denied();
+    }
+    if (
+        user_is_kiai_monitor()
+        && strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')) === 'POST'
+        && (
+            str_contains($requestPath, '/santri/')
+            || str_contains($requestPath, '/pengurus/')
+            || str_contains($requestPath, '/kesehatan/')
+            || str_contains($requestPath, '/pkpps/')
+            || str_contains($requestPath, '/akademik/')
+            || str_contains($requestPath, '/pembimbing/setoran')
+            || str_contains($requestPath, '/pembimbing/tugas/')
+            || str_contains($requestPath, '/perizinan/index.php')
+            || str_contains($requestPath, '/perizinan/saringan.php')
+            || str_contains($requestPath, '/perizinan/antrian_bidang.php')
+            || str_contains($requestPath, '/poin/rekap.php')
+        )
+    ) {
+        require_once __DIR__ . '/../includes/auth.php';
+        set_flash('error', 'Akun Pengasuh hanya dapat memantau. Perubahan data tidak diizinkan.');
+        auth_redirect_access_denied();
     }
 
     if (
@@ -4743,7 +4778,6 @@ function menu_hub_id_aliases(): array
         'menu-grp-keuangan-bos' => 'menu-grp-keuangan',
         'menu-grp-pkpps' => 'menu-grp-akademik',
         'menu-grp-kajian' => 'menu-grp-ketertiban',
-        'menu-grp-perizinan' => 'menu-grp-ketertiban',
     ];
 }
 
@@ -4970,7 +5004,37 @@ function menu_sidebar_group_is_active(array $node, string $requestPath, array $m
     )) {
         return true;
     }
-    if ($hubId === 'menu-grp-ketertiban' && preg_match('#^/rekap/#', $requestPath) && !str_contains($requestPath, '/rekap/pkpps_')) {
+    if ($hubId === 'menu-grp-santri' && (
+        str_contains($requestPath, '/santri/')
+        || str_contains($requestPath, '/inventaris/')
+        || str_contains($requestPath, '/data/wali.php')
+        || str_contains($requestPath, '/pengurus/')
+    )) {
+        return true;
+    }
+    if ($hubId === 'menu-grp-perizinan' && (
+        str_contains($requestPath, '/perizinan/')
+        || str_contains($requestPath, '/kesehatan/')
+        || str_contains($requestPath, '/admin/surat_nomor.php')
+        || str_contains($requestPath, '/admin/rekap_surat_izin.php')
+        || str_contains($requestPath, '/admin/rekap_surat_sp.php')
+        || str_contains($requestPath, '/pengasuh/perizinan.php')
+    )) {
+        return true;
+    }
+    if ($hubId === 'menu-grp-ketertiban' && (
+        str_contains($requestPath, '/jadwal/')
+        || str_contains($requestPath, '/presensi/')
+        || str_contains($requestPath, '/poin/')
+        || (preg_match('#^/rekap/#', $requestPath) && !str_contains($requestPath, '/rekap/pkpps_') && !str_contains($requestPath, '/rekap/munawib.php') && !str_contains($requestPath, '/rekap/pembimbing.php'))
+    )) {
+        return true;
+    }
+    if ($hubId === 'menu-grp-keuangan' && (
+        str_contains($requestPath, '/keuangan/')
+        || str_contains($requestPath, '/keuangan-bos/')
+        || str_contains($requestPath, '/pembayaran/')
+    )) {
         return true;
     }
     if ($hubId === 'menu-grp-ketertiban' && (

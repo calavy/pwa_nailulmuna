@@ -226,7 +226,7 @@ $isPengasuhRoleShell = isset($_SESSION['user'])
 if ($isPembimbingPortalPath && $isPembimbingRoleShell) {
     $hideAppSidebar = true;
 }
-if ($isPengasuhPortalPath && $isPengasuhRoleShell) {
+if ($isPengasuhRoleShell) {
     $hideAppSidebar = true;
 }
 if ($isPembimbingPortalPath && !$hideAppSidebar && isset($_SESSION['user'])) {
@@ -241,7 +241,7 @@ $bodyClassExtra = $hideAppSidebar ? ' app-body-shell--no-sidebar' : '';
 if ($isPembimbingPortalPath) {
     $bodyClassExtra .= ' app-portal-pembimbing';
 }
-$pgPortalShell = $isPengasuhPortalPath && $isPengasuhRoleShell;
+$pgPortalShell = $isPengasuhRoleShell;
 if ($pgPortalShell) {
     $bodyClassExtra .= ' app-portal-pengasuh';
 }
