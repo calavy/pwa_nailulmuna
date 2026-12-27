@@ -87,7 +87,10 @@ function surat_nomor_ambil_atau_buat(PDO $pdo, string $jenisKode, string $refKey
     $st->execute(['j' => $jenisKode, 'r' => $refKey]);
     $ex = $st->fetchColumn();
     if (is_string($ex) && trim($ex) !== '') {
-        return trim($ex);
+        $nomorAda = trim($ex);
+        surat_nomor_sync_register($pdo, $jenisKode, $refKey, $nomorAda, $tahun, $bulan);
+
+        return $nomorAda;
     }
 
     $prefix = surat_nomor_prefix_for_jenis($jenisKode);
@@ -110,6 +113,7 @@ function surat_nomor_ambil_atau_buat(PDO $pdo, string $jenisKode, string $refKey
             'j' => $jenisKode, 'r' => $refKey, 'n' => $nomor,
         ]);
         $pdo->commit();
+        surat_nomor_sync_register($pdo, $jenisKode, $refKey, $nomor, $tahun, $bulan);
 
         return $nomor;
     } catch (Throwable $e) {
@@ -117,6 +121,19 @@ function surat_nomor_ambil_atau_buat(PDO $pdo, string $jenisKode, string $refKey
             $pdo->rollBack();
         }
         throw $e;
+    }
+}
+
+/** Catat surat cetak ke register administrasi tanpa mengubah nomor cetak. */
+function surat_nomor_sync_register(PDO $pdo, string $jenisKode, string $refKey, string $nomor, int $tahun, int $bulan): void
+{
+    try {
+        if (!function_exists('surat_register_sync_dari_cetak')) {
+            require_once __DIR__ . '/surat_register.php';
+        }
+        surat_register_sync_dari_cetak($pdo, $jenisKode, $refKey, $nomor, $tahun, $bulan);
+    } catch (Throwable $e) {
+        // Cetak surat operasional tetap jalan meski register gagal dicatat.
     }
 }
 

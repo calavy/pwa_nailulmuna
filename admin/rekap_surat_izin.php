@@ -139,7 +139,7 @@ require_once __DIR__ . '/../includes/header.php';
 </div>
 
 <p class="small text-muted mt-3">
-    <a href="/admin/surat_nomor.php">Pengaturan nomor surat</a>
+    <a href="/admin/surat_nomor.php">Register nomor surat</a>
     · <a href="/admin/rekap_surat_sp.php">Rekap surat SP (poin)</a>
     · <a href="/poin/rekap.php">Cetak SP dari rekap poin</a>
 </p>

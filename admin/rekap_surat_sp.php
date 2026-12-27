@@ -100,7 +100,7 @@ require_once __DIR__ . '/../includes/header.php';
     <div>
         <p class="text-muted small mb-1">Administrasi</p>
         <h1 class="h3 mb-0">Rekap surat SP (SP1 / SP2)</h1>
-        <p class="text-muted small mb-0">Nomor tercatat saat surat dicetak dari <a href="/poin/rekap.php">rekap poin</a>. Penomoran berkesinambungan lewat <a href="/admin/surat_nomor.php">Nomor surat</a>.</p>
+        <p class="text-muted small mb-0">Nomor tercatat saat surat dicetak dari <a href="/poin/rekap.php">rekap poin</a>. Register administrasi ada di <a href="/admin/surat_nomor.php">Register nomor surat</a>.</p>
     </div>
     <div class="d-flex flex-wrap gap-2 align-items-center">
         <form method="get" class="d-flex flex-wrap gap-2 align-items-center">
@@ -164,7 +164,7 @@ require_once __DIR__ . '/../includes/header.php';
 </div>
 
 <p class="small text-muted mt-3">
-    <a href="/admin/surat_nomor.php">Pengaturan nomor surat</a>
+    <a href="/admin/surat_nomor.php">Register nomor surat</a>
     · <a href="/admin/rekap_surat_izin.php">Rekap surat izin</a>
 </p>
 

@@ -214,7 +214,8 @@ return [
         '/perizinan/rekap_aktif.php' => 'Rekap Izin Aktif',
         '/perizinan/izin_tetap.php' => 'Izin Tetap Hidmah',
         '/perizinan/izin_rombongan.php' => 'Izin Rombongan',
-        '/admin/surat_nomor.php' => 'Nomor Surat',
+        '/admin/surat_register.php' => 'Register Surat',
+        '/admin/surat_nomor.php' => 'Register Nomor Surat',
         '/admin/cek_update.php' => 'Cek Update Sistem',
         '/admin/rekap_surat_izin.php' => 'Rekap Surat Izin',
         '/admin/rekap_surat_sp.php' => 'Rekap Surat SP',
@@ -395,6 +396,11 @@ return [
             ['title' => 'Operasional', 'paths' => [
                 '/yayasan/operasional.php',
                 '/yayasan/struktur.php',
+            ]],
+            ['title' => 'Persuratan', 'paths' => [
+                '/admin/surat_nomor.php',
+                '/admin/rekap_surat_izin.php',
+                '/admin/rekap_surat_sp.php',
             ]],
         ]],
         ['type' => 'group', 'id' => 'menu-grp-pengaturan', 'label' => 'Pengaturan', 'icon' => 'fa-solid fa-gear', 'sections' => [

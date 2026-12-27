@@ -543,6 +543,7 @@ function user_permission_path_map_base(): array
         '/perizinan/antrian_bidang.php' => 'perizinan',
         '/perizinan/cek_keluarga_ulang.php' => 'perizinan_permohonan',
         '/perizinan/laporan_petugas.php' => 'perizinan',
+        '/admin/surat_register.php' => 'perizinan',
         '/admin/surat_nomor.php' => 'perizinan',
         '/admin/rekap_surat_izin.php' => 'perizinan',
         '/admin/rekap_surat_sp.php' => 'perizinan',
@@ -764,6 +765,18 @@ function user_permission_alt_keys_for_path(string $requestPath): array
             'perizinan_permohonan',
             'rekap_keaktifan',
             'rekap',
+        ],
+        '/admin/surat_nomor.php' => [
+            'yayasan',
+        ],
+        '/admin/surat_register.php' => [
+            'yayasan',
+        ],
+        '/admin/rekap_surat_izin.php' => [
+            'yayasan',
+        ],
+        '/admin/rekap_surat_sp.php' => [
+            'yayasan',
         ],
         '/perizinan/penepian_keaktifan.php' => [
             'rekap_keaktifan_hari',

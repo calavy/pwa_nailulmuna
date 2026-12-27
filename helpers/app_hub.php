@@ -193,7 +193,7 @@ function app_hub_registry(): array
                 ['path' => '/perizinan/izin_tetap.php', 'label' => 'Izin tetap'],
                 ['path' => '/perizinan/izin_rombongan.php', 'label' => 'Izin rombongan'],
                 ['path' => '/perizinan/laporan_petugas.php', 'label' => 'Laporan petugas'],
-                ['path' => '/admin/surat_nomor.php', 'label' => 'Nomor surat'],
+                ['path' => '/admin/surat_nomor.php', 'label' => 'Register surat'],
                 ['path' => '/admin/rekap_surat_izin.php', 'label' => 'Rekap surat izin'],
                 ['path' => '/admin/rekap_surat_sp.php', 'label' => 'Rekap surat SP'],
             ],

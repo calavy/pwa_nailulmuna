@@ -364,6 +364,12 @@ function app_ensure_schema_deferred(PDO $pdo): void
         if (function_exists('ensure_surat_nomor_schema')) {
             ensure_surat_nomor_schema($pdo);
         }
+        if (!function_exists('ensure_surat_register_schema')) {
+            require_once __DIR__ . '/surat_register.php';
+        }
+        if (function_exists('ensure_surat_register_schema')) {
+            ensure_surat_register_schema($pdo);
+        }
         if (!function_exists('ensure_alpa_tier_tables')) {
             require_once __DIR__ . '/alpa_tier.php';
         }
@@ -4698,6 +4704,8 @@ function enforce_route_acl_or_redirect(PDO $pdo, string $requestPath, array $per
             || str_contains($requestPath, '/perizinan/saringan.php')
             || str_contains($requestPath, '/perizinan/antrian_bidang.php')
             || str_contains($requestPath, '/poin/rekap.php')
+            || str_contains($requestPath, '/admin/surat_register.php')
+            || str_contains($requestPath, '/admin/surat_nomor.php')
         )
     ) {
         require_once __DIR__ . '/../includes/auth.php';
@@ -5015,9 +5023,6 @@ function menu_sidebar_group_is_active(array $node, string $requestPath, array $m
     if ($hubId === 'menu-grp-perizinan' && (
         str_contains($requestPath, '/perizinan/')
         || str_contains($requestPath, '/kesehatan/')
-        || str_contains($requestPath, '/admin/surat_nomor.php')
-        || str_contains($requestPath, '/admin/rekap_surat_izin.php')
-        || str_contains($requestPath, '/admin/rekap_surat_sp.php')
         || str_contains($requestPath, '/pengasuh/perizinan.php')
     )) {
         return true;
@@ -5044,7 +5049,13 @@ function menu_sidebar_group_is_active(array $node, string $requestPath, array $m
     )) {
         return false;
     }
-    if ($hubId === 'menu-grp-yayasan' && str_contains($requestPath, '/yayasan/')) {
+    if ($hubId === 'menu-grp-yayasan' && (
+        str_contains($requestPath, '/yayasan/')
+        || str_contains($requestPath, '/admin/surat_nomor.php')
+        || str_contains($requestPath, '/admin/surat_register.php')
+        || str_contains($requestPath, '/admin/rekap_surat_izin.php')
+        || str_contains($requestPath, '/admin/rekap_surat_sp.php')
+    )) {
         return true;
     }
     if ($hubId === 'menu-grp-pengaturan' && (
