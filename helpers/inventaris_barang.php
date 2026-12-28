@@ -746,7 +746,7 @@ function inventaris_barang_cek_url(string $kode): string
         require_once __DIR__ . '/app_path.php';
     }
 
-    return app_public_url() . app_href('/inventaris/cek.php?kode=' . rawurlencode($kode));
+    return rtrim(app_public_url(), '/') . '/inventaris/cek.php?kode=' . rawurlencode($kode);
 }
 
 /**

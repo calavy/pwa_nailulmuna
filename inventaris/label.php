@@ -45,9 +45,10 @@ $stikerConfig = [
     'orgName' => $orgName,
     'orgAddress' => $orgAddress,
     'logoUrl' => $logoUrl,
-    'cekBase' => app_public_url() . app_href('/inventaris/cek.php?kode='),
+    'cekBase' => rtrim(app_public_url(), '/') . '/inventaris/cek.php?kode=',
     'digitUrut' => inventaris_barang_digit_urut($pdo),
     'items' => $items,
+    'editBase' => app_href('/inventaris/index.php?edit='),
     'lokasi' => inventaris_barang_lokasi_sheet(),
     'kategori' => array_map(static fn(array $meta): string => $meta['label'], inventaris_barang_kategori_sheet()),
     'desain' => inventaris_barang_stiker_desain_muat($pdo),
@@ -106,7 +107,7 @@ require_once __DIR__ . '/../includes/header.php';
                     <div class="row g-2">
                         <div class="col-4">
                             <label class="form-label small mb-1" for="sheetLocCode">Kode lokasi</label>
-                            <select id="sheetLocCode" class="form-select form-select-sm">
+                            <select id="sheetLocCode" class="form-select form-select-sm" disabled>
                                 <option value="">—</option>
                                 <?php foreach (inventaris_barang_lokasi_sheet() as $kodeLok => $namaLok): ?>
                                     <option value="<?= htmlspecialchars($kodeLok) ?>"><?= htmlspecialchars($kodeLok) ?></option>
@@ -115,7 +116,7 @@ require_once __DIR__ . '/../includes/header.php';
                         </div>
                         <div class="col-4">
                             <label class="form-label small mb-1" for="sheetCatCode">Kode kategori</label>
-                            <select id="sheetCatCode" class="form-select form-select-sm">
+                            <select id="sheetCatCode" class="form-select form-select-sm" disabled>
                                 <option value="">—</option>
                                 <?php foreach (inventaris_barang_kategori_sheet() as $kodeKat => $metaKat): ?>
                                     <option value="<?= htmlspecialchars($kodeKat) ?>"><?= htmlspecialchars($kodeKat) ?></option>
@@ -124,19 +125,19 @@ require_once __DIR__ . '/../includes/header.php';
                         </div>
                         <div class="col-4">
                             <label class="form-label small mb-1" for="sheetSeqNum">No. urut</label>
-                            <input type="text" id="sheetSeqNum" class="form-control form-control-sm text-uppercase" maxlength="8" value="01">
+                            <input type="text" id="sheetSeqNum" class="form-control form-control-sm text-uppercase" maxlength="8" value="01" readonly>
                         </div>
                         <div class="col-12">
                             <label class="form-label small mb-1" for="sheetParentCode">Kode induk</label>
-                            <input type="text" id="sheetParentCode" class="form-control form-control-sm text-uppercase" maxlength="64" placeholder="Kosongkan, atau LAB-PC-01">
+                            <input type="text" id="sheetParentCode" class="form-control form-control-sm text-uppercase" maxlength="64" placeholder="Kosongkan, atau LAB-PC-01" readonly>
                         </div>
                     </div>
-                    <p class="form-text mb-0 mt-2">Berkas JPG sama dengan pratinjau. Menyimpan desain tidak mengubah data barang. Kode, isi QR, dan kategori mengikuti barang yang dipilih, kecuali teks itu sedang diedit di pratinjau.</p>
+                    <p class="form-text mb-0 mt-2">Kode, isi QR, dan kategori mengikuti data barang tersimpan. Ubah kode di form kelengkapan barang, lalu buka stiker lagi. Menyimpan desain tidak mengubah data barang.</p>
                 </div>
 
                 <div class="mb-3">
                     <label class="form-label small" for="mainCode">Kode utama</label>
-                    <input type="text" id="mainCode" class="form-control fw-bold" maxlength="64" value="">
+                    <input type="text" id="mainCode" class="form-control fw-bold" maxlength="64" value="" readonly>
                 </div>
                 <div class="mb-3">
                     <label class="form-label small" for="mainCodeFont">Jenis huruf kode utama</label>
@@ -180,7 +181,7 @@ require_once __DIR__ . '/../includes/header.php';
                 <div class="row g-2 mb-3">
                     <div class="col-sm-6">
                         <label class="form-label small" for="qrText">Kode di bawah QR</label>
-                        <input type="text" id="qrText" class="form-control form-control-sm fw-bold" maxlength="64">
+                        <input type="text" id="qrText" class="form-control form-control-sm fw-bold" maxlength="64" readonly>
                     </div>
                     <div class="col-sm-6">
                         <label class="form-label small" for="qrSubText">Sub-teks QR</label>
@@ -189,8 +190,8 @@ require_once __DIR__ . '/../includes/header.php';
                 </div>
                 <div class="mb-3">
                     <label class="form-label small" for="qrContent">Isi data scan QR</label>
-                    <input type="text" id="qrContent" class="form-control form-control-sm" maxlength="500">
-                    <div class="form-text">Bawaan mengarah ke halaman cek barang. Mengubah kode pada pratinjau ikut memperbarui tautan ini selama isinya tidak diedit manual.</div>
+                    <input type="text" id="qrContent" class="form-control form-control-sm" maxlength="500" readonly>
+                    <div class="form-text">Isi QR selalu mengarah ke halaman cek barang dengan kode yang sama seperti data tersimpan.</div>
                 </div>
                 <div class="mb-3">
                     <label class="form-label small" for="orgName">Nama lembaga</label>
@@ -287,12 +288,11 @@ require_once __DIR__ . '/../includes/header.php';
         <div class="card shadow-sm">
             <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
                 <div>
-                    <h3 class="h6 mb-1">Nomor urut cepat</h3>
-                    <p class="small text-muted mb-0">Menaikkan angka terakhir pada pratinjau. Berkas yang diunduh memakai angka yang tampil.</p>
+                    <h3 class="h6 mb-1">Kode stiker</h3>
+                    <p class="small text-muted mb-0">Kode dan QR mengikuti barang tersimpan agar hasil pindai membuka halaman cek yang sama.</p>
                 </div>
                 <div class="d-flex gap-2">
-                    <button type="button" class="btn btn-outline-secondary btn-sm" id="nomor-sebelum">Sebelumnya</button>
-                    <button type="button" class="btn btn-success btn-sm" id="nomor-berikut">Nomor berikutnya +1</button>
+                    <a class="btn btn-outline-secondary btn-sm" id="ubah-kode-barang" href="<?= htmlspecialchars(app_href('/inventaris/index.php')) ?>">Ubah data barang</a>
                 </div>
             </div>
         </div>

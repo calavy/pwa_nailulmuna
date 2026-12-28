@@ -748,51 +748,29 @@
         render();
     }
 
-    function applySheetCode() {
-        var loc = val('sheetLocCode').trim().toUpperCase();
-        var cat = val('sheetCatCode').trim().toUpperCase();
-        var seqRaw = val('sheetSeqNum').trim().toUpperCase();
-        var seq = /^\d+$/.test(seqRaw) ? seqRaw.padStart(Math.max(2, parseInt(config.digitUrut, 10) || 2), '0') : seqRaw;
-        var parent = val('sheetParentCode').trim().toUpperCase();
-        if (seq !== seqRaw) inputs.sheetSeqNum.value = seq;
-        var generated = [loc, cat, seq].filter(Boolean).join('-');
-        if (generated) {
-            inputs.mainCode.value = generated;
-            inputs.qrText.value = generated;
-            if (!qrMan) inputs.qrContent.value = expectedQr(generated);
-        }
-        inputs.qrSubText.value = parent ? 'Set Induk: ' + parent : 'Pindai untuk cek data';
-        render();
-    }
-    function bump(text, delta) {
-        return String(text).replace(/(\d+)(?!.*\d)/, function (match) {
-            return String(Math.max(0, parseInt(match, 10) + delta)).padStart(match.length, '0');
-        });
-    }
-    function stepNumber(delta) {
-        var seq = val('sheetSeqNum').trim();
-        if (/^\d+$/.test(seq)) {
-            inputs.sheetSeqNum.value = String(Math.max(1, parseInt(seq, 10) + delta)).padStart(seq.length, '0');
-        }
-        inputs.mainCode.value = bump(val('mainCode'), delta);
-        inputs.qrText.value = bump(val('qrText'), delta);
-        if (!qrMan) inputs.qrContent.value = expectedQr(val('qrText'));
-        else inputs.qrContent.value = bump(val('qrContent'), delta);
-        render();
-    }
-    function applyItem(index) {
-        var item = items[index] || items[0];
+    function kunciKodeTersimpan() {
+        var item = items[currentIndex] || items[0];
         if (!item) return;
-        currentIndex = index;
+        var kode = String(item.kode || '').trim();
         qrMan = false;
         inputs.sheetLocCode.value = item.kodeLokasi || '';
         inputs.sheetCatCode.value = item.kodeKategori || '';
         inputs.sheetSeqNum.value = item.nomorUrut || '';
         inputs.sheetParentCode.value = item.kodeInduk || '';
-        inputs.mainCode.value = item.kode || '';
-        inputs.qrText.value = item.qrText || item.kode || '';
+        inputs.mainCode.value = kode;
+        inputs.qrText.value = item.qrText || kode;
         inputs.qrSubText.value = item.qrSubText || 'Pindai untuk cek data';
-        inputs.qrContent.value = item.qrContent || expectedQr(item.kode || '');
+        inputs.qrContent.value = item.qrContent || expectedQr(kode);
+        var ubah = document.getElementById('ubah-kode-barang');
+        if (ubah && item.id) {
+            ubah.href = (config.editBase || '') + String(item.id);
+        }
+    }
+    function applyItem(index) {
+        var item = items[index] || items[0];
+        if (!item) return;
+        currentIndex = index;
+        kunciKodeTersimpan();
         inputs.footerText.value = item.footerText || 'ASET INVENTARIS';
         var picker = document.getElementById('pilih-barang');
         if (picker) picker.value = String(index);
@@ -882,6 +860,8 @@
         });
     }
     function downloadJPG(silent, lewatiSimpan) {
+        kunciKodeTersimpan();
+        render();
         var simpan = lewatiSimpan ? Promise.resolve(true) : simpanDesain();
         return simpan.then(function (tersimpan) {
             return unduhKanvas().then(function (hasil) {
@@ -937,19 +917,7 @@
         });
     }
 
-    ['sheetLocCode', 'sheetCatCode', 'sheetSeqNum', 'sheetParentCode'].forEach(function (key) {
-        inputs[key].addEventListener('input', applySheetCode);
-        inputs[key].addEventListener('change', applySheetCode);
-    });
-    inputs.qrText.addEventListener('input', function () {
-        if (!qrMan) inputs.qrContent.value = expectedQr(val('qrText'));
-        render();
-    });
-    inputs.qrContent.addEventListener('input', function () {
-        qrMan = val('qrContent') !== expectedQr(val('qrText'));
-        render();
-    });
-    ['mainCode', 'qrSubText', 'orgName', 'orgAddress', 'footerText', 'badgeText'].forEach(function (key) {
+    ['qrSubText', 'orgName', 'orgAddress', 'footerText', 'badgeText'].forEach(function (key) {
         inputs[key].addEventListener('input', render);
     });
     inputs.mainCodeFont.addEventListener('change', function () { fontsReady().then(render); });
@@ -1015,8 +983,6 @@
     });
     var pilih = document.getElementById('pilih-barang');
     if (pilih) pilih.addEventListener('change', function () { applyItem(parseInt(pilih.value, 10) || 0); });
-    document.getElementById('nomor-sebelum').addEventListener('click', function () { stepNumber(-1); });
-    document.getElementById('nomor-berikut').addEventListener('click', function () { stepNumber(1); });
     document.getElementById('unduh-jpg').addEventListener('click', function () { downloadJPG(false); });
     document.getElementById('unduh-jpg-bawah').addEventListener('click', function () { downloadJPG(false); });
     document.getElementById('reset-stiker').addEventListener('click', resetView);
