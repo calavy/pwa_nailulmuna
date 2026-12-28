@@ -325,6 +325,7 @@ return [
     ],
     'menuStructure' => [
         ['type' => 'item', 'path' => '/dashboard.php', 'icon' => 'fa-solid fa-house'],
+        ['type' => 'item', 'path' => '/pengasuh/dashboard.php', 'icon' => 'fa-solid fa-landmark'],
         ['type' => 'group', 'id' => 'menu-grp-santri', 'label' => 'SDM', 'icon' => 'fa-solid fa-user-graduate', 'sections' => [
             ['title' => 'Santri', 'paths' => [
                 '/santri/index.php',
@@ -351,6 +352,7 @@ return [
         ['type' => 'group', 'id' => 'menu-grp-perizinan', 'label' => 'Perizinan', 'icon' => 'fa-solid fa-person-walking-arrow-right', 'sections' => [
             ['title' => '', 'paths' => [
                 '/perizinan/hub.php',
+                '/pengasuh/perizinan.php',
                 '/kesehatan/rekomendasi.php',
             ]],
         ]],
