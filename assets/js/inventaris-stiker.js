@@ -631,9 +631,33 @@
         }
     }
 
+    function kodeUtamaEditor() {
+        return String(val('mainCode') || '').trim().toUpperCase();
+    }
     function fileName() {
-        var raw = (val('qrText') || val('mainCode') || 'stiker-inventaris').trim();
+        var raw = (kodeUtamaEditor() || val('qrText') || 'stiker-inventaris').trim();
         return raw.replace(/[^a-zA-Z0-9-_]/g, '_') + '.jpg';
+    }
+    function syncKodeUtama() {
+        var kode = kodeUtamaEditor();
+        if (inputs.qrText) inputs.qrText.value = kode;
+        if (inputs.qrContent) inputs.qrContent.value = expectedQr(kode);
+        render();
+    }
+    function terapkanKodeTersimpan(kode) {
+        var item = items[currentIndex];
+        kode = String(kode || '').trim();
+        if (!item || kode === '') return;
+        item.kode = kode;
+        item.qrText = kode;
+        item.qrContent = expectedQr(kode);
+        if (inputs.mainCode) inputs.mainCode.value = kode;
+        if (inputs.qrText) inputs.qrText.value = kode;
+        if (inputs.qrContent) inputs.qrContent.value = item.qrContent;
+        var picker = document.getElementById('pilih-barang');
+        if (picker && picker.options[currentIndex]) {
+            picker.options[currentIndex].textContent = kode + ' · ' + String(item.nama || '');
+        }
     }
     function render() {
         var W = cv.width;
@@ -802,8 +826,8 @@
         if (typeof desain.badgeText === 'string' && inputs.badgeText) inputs.badgeText.value = desain.badgeText;
         return fontsReady().then(render);
     }
-    function kumpulkanDesain() {
-        return {
+    function kumpulkanDesain(simpanKode) {
+        var payload = {
             layout: layout,
             orient: orient,
             width: cv.width,
@@ -818,28 +842,37 @@
             logoData: logoDataUrl,
             logoHapus: logoDihapus
         };
+        if (simpanKode) {
+            var item = items[currentIndex] || {};
+            payload.barangId = item.id || 0;
+            payload.kode = kodeUtamaEditor();
+        }
+        return payload;
     }
-    function simpanDesain() {
-        if (!config.simpanDesainUrl) return Promise.resolve(false);
+    function simpanDesain(simpanKode) {
+        if (!config.simpanDesainUrl) return Promise.resolve({ ok: false, message: 'Alamat simpan tidak tersedia.' });
         return fetch(config.simpanDesainUrl, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             credentials: 'same-origin',
-            body: JSON.stringify(kumpulkanDesain())
+            body: JSON.stringify(kumpulkanDesain(!!simpanKode))
         }).then(function (res) {
             return res.json().then(function (data) {
                 return { httpOk: res.ok, data: data };
             });
         }).then(function (hasil) {
             var data = hasil.data || {};
-            if (!hasil.httpOk || !data.ok) return false;
+            if (!hasil.httpOk || !data.ok) {
+                return { ok: false, message: data.message || 'Gagal menyimpan.' };
+            }
             if (data.desain) config.desain = data.desain;
             logoDataUrl = '';
             logoDihapus = false;
             logoKustomAktif = !!(data.desain && data.desain.logoUrl);
-            return true;
+            if (simpanKode && data.kode) terapkanKodeTersimpan(data.kode);
+            return { ok: true, message: data.message || '' };
         }).catch(function () {
-            return false;
+            return { ok: false, message: 'Gagal menyimpan.' };
         });
     }
     function unduhKanvas() {
@@ -859,14 +892,21 @@
             }
         });
     }
-    function downloadJPG(silent, lewatiSimpan) {
-        kunciKodeTersimpan();
-        render();
-        var simpan = lewatiSimpan ? Promise.resolve(true) : simpanDesain();
-        return simpan.then(function (tersimpan) {
+    function downloadJPG(silent, lewatiSimpan, simpanKode) {
+        syncKodeUtama();
+        var simpan = lewatiSimpan
+            ? Promise.resolve({ ok: true, message: '' })
+            : simpanDesain(!!simpanKode);
+        return simpan.then(function (hasilSimpan) {
+            var tersimpan = !!(hasilSimpan && hasilSimpan.ok);
+            if (simpanKode && !tersimpan) {
+                if (!silent) showToast('Gagal simpan', (hasilSimpan && hasilSimpan.message) || 'Kode barang tidak dapat disimpan.');
+                return false;
+            }
             return unduhKanvas().then(function (hasil) {
                 if (!silent) {
                     if (!hasil.ok) showToast('Gagal export', 'Gambar tidak dapat diunduh. Coba tanpa logo luar.');
+                    else if (simpanKode && tersimpan) showToast('Download berhasil', 'Kode dan desain tersimpan. Berkas ' + hasil.name + ' sama dengan pratinjau.');
                     else if (tersimpan) showToast('Download berhasil', 'Desain tersimpan. Berkas ' + hasil.name + ' sama dengan pratinjau.');
                     else showToast('Download berhasil', 'Berkas ' + hasil.name + ' diunduh, tetapi desain gagal disimpan.');
                 }
@@ -920,6 +960,10 @@
     ['qrSubText', 'orgName', 'orgAddress', 'footerText', 'badgeText'].forEach(function (key) {
         inputs[key].addEventListener('input', render);
     });
+    if (inputs.mainCode) {
+        inputs.mainCode.addEventListener('input', syncKodeUtama);
+        inputs.mainCode.addEventListener('change', syncKodeUtama);
+    }
     inputs.mainCodeFont.addEventListener('change', function () { fontsReady().then(render); });
     inputs.boxColorPicker.addEventListener('input', function (event) { setBox(event.target.value); });
     inputs.lineColorPicker.addEventListener('input', function (event) { setLine(event.target.value); });
@@ -983,14 +1027,15 @@
     });
     var pilih = document.getElementById('pilih-barang');
     if (pilih) pilih.addEventListener('change', function () { applyItem(parseInt(pilih.value, 10) || 0); });
-    document.getElementById('unduh-jpg').addEventListener('click', function () { downloadJPG(false); });
-    document.getElementById('unduh-jpg-bawah').addEventListener('click', function () { downloadJPG(false); });
+    document.getElementById('unduh-jpg').addEventListener('click', function () { downloadJPG(false, false, false); });
+    document.getElementById('unduh-jpg-bawah').addEventListener('click', function () { downloadJPG(false, false, true); });
     document.getElementById('reset-stiker').addEventListener('click', resetView);
     var semua = document.getElementById('unduh-semua');
     if (semua) {
         semua.addEventListener('click', function () {
             var asal = currentIndex;
-            simpanDesain().then(function (tersimpan) {
+            simpanDesain(false).then(function (hasilSimpan) {
+                var tersimpan = !!(hasilSimpan && hasilSimpan.ok);
                 var i = 0;
                 function berikutnya() {
                     if (i >= items.length) {
@@ -999,7 +1044,7 @@
                         return;
                     }
                     applyItem(i);
-                    downloadJPG(true, true).then(function () {
+                    downloadJPG(true, true, false).then(function () {
                         i += 1;
                         setTimeout(berikutnya, 450);
                     });

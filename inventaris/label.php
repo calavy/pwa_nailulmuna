@@ -132,12 +132,12 @@ require_once __DIR__ . '/../includes/header.php';
                             <input type="text" id="sheetParentCode" class="form-control form-control-sm text-uppercase" maxlength="64" placeholder="Kosongkan, atau LAB-PC-01" readonly>
                         </div>
                     </div>
-                    <p class="form-text mb-0 mt-2">Kode, isi QR, dan kategori mengikuti data barang tersimpan. Ubah kode di form kelengkapan barang, lalu buka stiker lagi. Menyimpan desain tidak mengubah data barang.</p>
+                    <p class="form-text mb-0 mt-2">Kode lokasi, kategori, dan nomor urut sheet mengikuti data barang. Kode utama bisa diubah di bawah; preview, QR, dan nama berkas mengikuti ketikan terakhir. Simpan untuk menulis kode itu ke data barang.</p>
                 </div>
 
                 <div class="mb-3">
                     <label class="form-label small" for="mainCode">Kode utama</label>
-                    <input type="text" id="mainCode" class="form-control fw-bold" maxlength="64" value="" readonly>
+                    <input type="text" id="mainCode" class="form-control fw-bold text-uppercase" maxlength="64" value="" autocomplete="off">
                 </div>
                 <div class="mb-3">
                     <label class="form-label small" for="mainCodeFont">Jenis huruf kode utama</label>
@@ -191,7 +191,7 @@ require_once __DIR__ . '/../includes/header.php';
                 <div class="mb-3">
                     <label class="form-label small" for="qrContent">Isi data scan QR</label>
                     <input type="text" id="qrContent" class="form-control form-control-sm" maxlength="500" readonly>
-                    <div class="form-text">Isi QR selalu mengarah ke halaman cek barang dengan kode yang sama seperti data tersimpan.</div>
+                    <div class="form-text">Isi QR mengarah ke halaman cek barang dengan kode utama yang sedang diedit.</div>
                 </div>
                 <div class="mb-3">
                     <label class="form-label small" for="orgName">Nama lembaga</label>
@@ -281,7 +281,7 @@ require_once __DIR__ . '/../includes/header.php';
                 </div>
             </div>
             <div class="card-footer d-flex flex-wrap justify-content-between align-items-center gap-2">
-                <span class="small text-muted">Nama berkas mengikuti kode barang.</span>
+                <span class="small text-muted">Nama berkas mengikuti kode utama.</span>
                 <button type="button" class="btn btn-success" id="unduh-jpg-bawah">Simpan dan download JPG</button>
             </div>
         </div>
@@ -289,7 +289,7 @@ require_once __DIR__ . '/../includes/header.php';
             <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
                 <div>
                     <h3 class="h6 mb-1">Kode stiker</h3>
-                    <p class="small text-muted mb-0">Kode dan QR mengikuti barang tersimpan agar hasil pindai membuka halaman cek yang sama.</p>
+                    <p class="small text-muted mb-0">Ubah kode utama di editor. Simpan agar data barang dan hasil pindai memakai nilai terakhir.</p>
                 </div>
                 <div class="d-flex gap-2">
                     <a class="btn btn-outline-secondary btn-sm" id="ubah-kode-barang" href="<?= htmlspecialchars(app_href('/inventaris/index.php')) ?>">Ubah data barang</a>

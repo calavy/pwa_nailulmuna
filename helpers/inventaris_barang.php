@@ -498,6 +498,48 @@ function inventaris_barang_kode_dipakai(PDO $pdo, string $kode, int $kecualiId =
     return $st->fetchColumn() !== false;
 }
 
+/**
+ * Simpan kode utama stiker ke kolom kode yang sudah ada.
+ *
+ * @return array{ok:bool,message:string,kode:string}
+ */
+function inventaris_barang_stiker_kode_simpan(PDO $pdo, int $id, string $raw): array
+{
+    ensure_inventaris_barang_tables($pdo);
+    if ($id <= 0) {
+        return ['ok' => false, 'message' => 'Barang tidak ditemukan.', 'kode' => ''];
+    }
+    $ada = inventaris_barang_find($pdo, $id);
+    if ($ada === null) {
+        return ['ok' => false, 'message' => 'Barang tidak ditemukan.', 'kode' => ''];
+    }
+    $cek = inventaris_barang_kode_dari_input($raw);
+    if ($cek['error'] !== '') {
+        return ['ok' => false, 'message' => $cek['error'], 'kode' => ''];
+    }
+    if ($cek['kode'] === '') {
+        return ['ok' => false, 'message' => 'Kode barang wajib diisi.', 'kode' => ''];
+    }
+    if (inventaris_barang_kode_dipakai($pdo, $cek['kode'], $id)) {
+        return ['ok' => false, 'message' => 'Kode barang sudah dipakai.', 'kode' => ''];
+    }
+    if ((string) ($ada['kode'] ?? '') === $cek['kode']) {
+        return ['ok' => true, 'message' => 'Kode barang disimpan.', 'kode' => $cek['kode']];
+    }
+    try {
+        $pdo->prepare('UPDATE inventaris_barang SET kode = :kode WHERE id = :id')->execute([
+            'kode' => $cek['kode'],
+            'id' => $id,
+        ]);
+    } catch (Throwable $e) {
+        $dup = str_contains(strtolower($e->getMessage()), 'duplicate');
+
+        return ['ok' => false, 'message' => $dup ? 'Kode barang sudah dipakai.' : 'Gagal menyimpan kode barang.', 'kode' => ''];
+    }
+
+    return ['ok' => true, 'message' => 'Kode barang disimpan.', 'kode' => $cek['kode']];
+}
+
 function inventaris_barang_generate_kode(PDO $pdo): string
 {
     $prefix = 'BRG-' . date('Y') . '-';
