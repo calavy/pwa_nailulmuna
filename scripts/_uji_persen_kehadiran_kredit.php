@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 /**
  * Validasi rumus persentase kehadiran sistem kredit.
- * Target utama: Hafidz NIS 887, seluruh riwayat, rincian per kegiatan.
+ * Target utama: Hafidz NIS 887, periode Rajab 1448 (kunci 1448-07).
  *
  *   C:\xampp\php\php.exe scripts\_uji_persen_kehadiran_kredit.php
  *   C:\xampp\php\php.exe scripts\_uji_persen_kehadiran_kredit.php --nis=887
+ *   C:\xampp\php\php.exe scripts\_uji_persen_kehadiran_kredit.php --nis=887 --year=1448 --month=7
+ *   C:\xampp\php\php.exe scripts\_uji_persen_kehadiran_kredit.php --nis=887 --riwayat=1
  */
 
 if (PHP_SAPI !== 'cli') {
@@ -19,6 +21,8 @@ require dirname(__DIR__) . '/config/database.php';
 require_once dirname(__DIR__) . '/helpers/app.php';
 require_once dirname(__DIR__) . '/helpers/rekap_keaktifan.php';
 require_once dirname(__DIR__) . '/helpers/penilaian_kehadiran_kredit.php';
+require_once dirname(__DIR__) . '/helpers/akademik.php';
+require_once dirname(__DIR__) . '/helpers/hijri_kalender.php';
 
 $currentDb = (string) $pdo->query('SELECT DATABASE()')->fetchColumn();
 $dbHosting = ['u700125577_pwanailulmuna'];
@@ -30,14 +34,38 @@ if (in_array(strtolower($currentDb), $dbHosting, true)) {
 ensure_pondok_settings_defaults($pdo);
 
 $nisTarget = penilaian_kehadiran_kredit_nis_target();
+$hijriYear = 1448;
+$hijriMonth = 7;
+$modeRiwayat = false;
 foreach ($argv ?? [] as $arg) {
-    if (is_string($arg) && str_starts_with($arg, '--nis=')) {
+    if (!is_string($arg)) {
+        continue;
+    }
+    if (str_starts_with($arg, '--nis=')) {
         $nisArg = trim(substr($arg, 6));
         if ($nisArg !== '') {
             $nisTarget = $nisArg;
         }
     }
+    if (str_starts_with($arg, '--year=')) {
+        $yearArg = (int) substr($arg, 7);
+        if ($yearArg > 0) {
+            $hijriYear = $yearArg;
+        }
+    }
+    if (str_starts_with($arg, '--month=')) {
+        $monthArg = (int) substr($arg, 8);
+        if ($monthArg >= 1 && $monthArg <= 12) {
+            $hijriMonth = $monthArg;
+        }
+    }
+    if ($arg === '--riwayat=1' || $arg === '--riwayat') {
+        $modeRiwayat = true;
+    }
 }
+$kalKey = sprintf('%04d-%02d', $hijriYear, $hijriMonth);
+[$periodeStart, $periodeEnd] = akademik_gregorian_range_from_hijri_month($pdo, $hijriYear, $hijriMonth);
+$periodeLabel = hijri_indeks_ke_nama($hijriMonth) . ' ' . $hijriYear;
 
 $bobot = penilaian_kehadiran_kredit_bobot($pdo);
 echo 'Database: ' . $currentDb . PHP_EOL;
@@ -106,6 +134,7 @@ if ($santri === null) {
     $lokal = penilaian_kehadiran_kredit_santri_lokal_berdata($pdo);
     if ($lokal === []) {
         echo "Tidak ada santri lokal berdata presensi.\n";
+        echo "Pesolatan: kegiatan tidak ditemukan; Juz 'Amma: kegiatan tidak ditemukan" . PHP_EOL;
         echo PHP_EOL . 'Selesai. Rekap resmi tidak diubah.' . PHP_EOL;
         exit(0);
     }
@@ -113,9 +142,12 @@ if ($santri === null) {
     foreach ($lokal as $row) {
         echo '  ' . $row['nis'] . ' | ' . $row['nama_santri'] . ' | presensi=' . $row['jumlah'] . PHP_EOL;
     }
-    $pilih = penilaian_kehadiran_kredit_pilih_fallback_lokal($pdo, $bobot);
+    $pilih = $modeRiwayat
+        ? penilaian_kehadiran_kredit_pilih_fallback_lokal($pdo, $bobot)
+        : penilaian_kehadiran_kredit_pilih_fallback_lokal($pdo, $bobot, $periodeStart, $periodeEnd, $kalKey);
     if ($pilih === null) {
         echo "Tidak ada santri lokal dengan slot kegiatan terhitung.\n";
+        echo "Pesolatan: kegiatan tidak ditemukan; Juz 'Amma: kegiatan tidak ditemukan" . PHP_EOL;
         echo PHP_EOL . 'Selesai. Rekap resmi tidak diubah.' . PHP_EOL;
         exit(0);
     }
@@ -123,14 +155,20 @@ if ($santri === null) {
     echo 'Fallback dipakai: ' . $santri['nama_santri'] . ' (NIS ' . $santri['nis'] . ")\n";
 }
 
-$hasil = penilaian_kehadiran_kredit_hitung_santri_riwayat($pdo, $santri, $bobot);
+$hasil = $modeRiwayat
+    ? penilaian_kehadiran_kredit_hitung_santri_riwayat($pdo, $santri, $bobot)
+    : penilaian_kehadiran_kredit_hitung_santri_riwayat($pdo, $santri, $bobot, $periodeStart, $periodeEnd, $kalKey);
 if ($hasil === null) {
     fwrite(STDERR, "Gagal: tidak ada rentang presensi untuk santri target.\n");
     exit(1);
 }
 
 echo 'Santri: ' . $santri['nama_santri'] . ' | NIS ' . $santri['nis'] . PHP_EOL;
-echo 'Riwayat: ' . $hasil['start'] . ' s.d. ' . $hasil['end'] . PHP_EOL;
+if ($modeRiwayat) {
+    echo 'Riwayat: ' . $hasil['start'] . ' s.d. ' . $hasil['end'] . PHP_EOL;
+} else {
+    echo 'Periode: ' . $periodeLabel . ' (' . $kalKey . ') ' . $hasil['start'] . ' s.d. ' . $hasil['end'] . PHP_EOL;
+}
 $ringkas = $hasil['ringkas'];
 echo 'Agregat: H=' . (int) ($ringkas['hadir'] ?? 0)
     . ' T=' . (int) ($ringkas['telat'] ?? 0)
@@ -142,33 +180,28 @@ echo 'Agregat: H=' . (int) ($ringkas['hadir'] ?? 0)
     . PHP_EOL;
 uji_kredit_cetak_rincian($hasil['rincian']);
 
-if ($fallback) {
-    echo PHP_EOL . "Ekspektasi Pesolatan 85,7% dan Juz 'Amma 100% dilewati karena memakai data fallback.\n";
-    echo PHP_EOL . 'Selesai. Rekap resmi tidak diubah.' . PHP_EOL;
-    exit(0);
-}
-
 $cek = penilaian_kehadiran_kredit_validasi_hafidz($hasil['rincian']);
 $gagal = false;
-if ($cek['pesolatan'] === null) {
-    echo "Pesolatan: kegiatan tidak ditemukan.\n";
-    $gagal = true;
-} else {
-    $pct = (float) $cek['pesolatan']['persen_kredit'];
-    echo 'Pesolatan: ' . number_format($pct, 1, '.', '') . '% (ekspektasi sekitar 85.7%)';
-    echo !empty($cek['pesolatan_lulus']) ? " LULUS\n" : " BELUM COCOK\n";
-    if (empty($cek['pesolatan_lulus'])) {
-        $gagal = true;
-    }
+$teksPesolatan = "Pesolatan: kegiatan tidak ditemukan";
+$teksJuz = "Juz 'Amma: kegiatan tidak ditemukan";
+if (is_array($cek['pesolatan'])) {
+    $teksPesolatan = 'Pesolatan: ' . (int) ($cek['pesolatan']['hadir'] ?? 0) . ' H, '
+        . (int) ($cek['pesolatan']['alpa'] ?? 0) . ' A, N.HARI '
+        . (int) ($cek['pesolatan']['total'] ?? 0) . ', '
+        . number_format((float) ($cek['pesolatan']['persen_kredit'] ?? 0), 1, '.', '') . '%';
 }
-if ($cek['juz_amma'] === null) {
-    echo "Juz 'Amma: kegiatan tidak ditemukan.\n";
-    $gagal = true;
-} else {
-    $pct = (float) $cek['juz_amma']['persen_kredit'];
-    echo "Juz 'Amma: " . number_format($pct, 1, '.', '') . '% (ekspektasi 100%)';
-    echo !empty($cek['juz_amma_lulus']) ? " LULUS\n" : " BELUM COCOK\n";
-    if (empty($cek['juz_amma_lulus'])) {
+if (is_array($cek['juz_amma'])) {
+    $teksJuz = "Juz 'Amma: " . (int) ($cek['juz_amma']['hadir'] ?? 0) . ' H, '
+        . (int) ($cek['juz_amma']['alpa'] ?? 0) . ' A, N.HARI '
+        . (int) ($cek['juz_amma']['total'] ?? 0) . ', '
+        . number_format((float) ($cek['juz_amma']['persen_kredit'] ?? 0), 1, '.', '') . '%';
+}
+echo $teksPesolatan . '; ' . $teksJuz . PHP_EOL;
+
+if ($fallback) {
+    echo PHP_EOL . "Ekspektasi Pesolatan 85,7% dan Juz 'Amma 100% dilewati karena memakai data fallback.\n";
+} elseif ($nisTarget === penilaian_kehadiran_kredit_nis_target()) {
+    if ($cek['pesolatan'] === null || empty($cek['pesolatan_lulus']) || $cek['juz_amma'] === null || empty($cek['juz_amma_lulus'])) {
         $gagal = true;
     }
 }

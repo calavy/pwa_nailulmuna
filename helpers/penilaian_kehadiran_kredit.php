@@ -372,26 +372,41 @@ function penilaian_kehadiran_kredit_validasi_hafidz(array $rincian): array
 }
 
 /**
- * Ambil baris eligible seluruh riwayat satu santri, tanpa menulis presensi.
+ * Ambil baris eligible satu santri, tanpa menulis presensi.
+ * Jika $startDate dan $endDate diisi, hitungan memakai periode itu.
+ * Jika kosong, tetap memakai seluruh riwayat presensi.
  *
  * @return array{santri:array<string,mixed>,start:string,end:string,rincian:list<array<string,mixed>>,ringkas:array<string,mixed>}|null
  */
-function penilaian_kehadiran_kredit_hitung_santri_riwayat(PDO $pdo, array $santri, ?array $bobot = null): ?array
-{
+function penilaian_kehadiran_kredit_hitung_santri_riwayat(
+    PDO $pdo,
+    array $santri,
+    ?array $bobot = null,
+    ?string $startDate = null,
+    ?string $endDate = null,
+    ?string $kalenderHijriyahKey = null
+): ?array {
     require_once __DIR__ . '/rekap_keaktifan.php';
     $santriId = (int) ($santri['id'] ?? $santri['santri_id'] ?? 0);
     if ($santriId <= 0) {
         return null;
     }
-    $rentang = penilaian_kehadiran_kredit_rentang_presensi($pdo, $santriId);
-    if ($rentang === null) {
-        $rentang = penilaian_kehadiran_kredit_rentang_presensi($pdo, 0);
+    $pakaiPeriode = is_string($startDate) && is_string($endDate)
+        && preg_match('/^\d{4}-\d{2}-\d{2}$/', $startDate) === 1
+        && preg_match('/^\d{4}-\d{2}-\d{2}$/', $endDate) === 1;
+    if (!$pakaiPeriode) {
+        $rentang = penilaian_kehadiran_kredit_rentang_presensi($pdo, $santriId);
+        if ($rentang === null) {
+            $rentang = penilaian_kehadiran_kredit_rentang_presensi($pdo, 0);
+        }
+        if ($rentang === null) {
+            return null;
+        }
+        [$startDate, $endDate] = $rentang;
+        $kalenderHijriyahKey = null;
     }
-    if ($rentang === null) {
-        return null;
-    }
-    [$startDate, $endDate] = $rentang;
-    $rows = rekap_keaktifan_fetch_eligible_rows($pdo, $startDate, $endDate, [$santriId], 0, false, null);
+    $kalKey = is_string($kalenderHijriyahKey) && $kalenderHijriyahKey !== '' ? $kalenderHijriyahKey : null;
+    $rows = rekap_keaktifan_fetch_eligible_rows($pdo, (string) $startDate, (string) $endDate, [$santriId], 0, false, $kalKey);
     $ranked = rekap_keaktifan_build_per_santri($rows);
     $ringkas = $ranked[0] ?? [
         'santri_id' => $santriId,
@@ -424,8 +439,13 @@ function penilaian_kehadiran_kredit_hitung_santri_riwayat(PDO $pdo, array $santr
  * @param array{hadir?:float,telat?:float,sakit?:float,izin?:float,alpa?:float}|null $bobot
  * @return array{santri:array<string,mixed>,hasil:array<string,mixed>}|null
  */
-function penilaian_kehadiran_kredit_pilih_fallback_lokal(PDO $pdo, ?array $bobot = null): ?array
-{
+function penilaian_kehadiran_kredit_pilih_fallback_lokal(
+    PDO $pdo,
+    ?array $bobot = null,
+    ?string $startDate = null,
+    ?string $endDate = null,
+    ?string $kalenderHijriyahKey = null
+): ?array {
     foreach (penilaian_kehadiran_kredit_santri_lokal_berdata($pdo, 40) as $kandidat) {
         $santri = [
             'id' => (int) $kandidat['id'],
@@ -433,7 +453,7 @@ function penilaian_kehadiran_kredit_pilih_fallback_lokal(PDO $pdo, ?array $bobot
             'nama_santri' => (string) $kandidat['nama_santri'],
             'tingkatan' => (string) $kandidat['tingkatan'],
         ];
-        $hasil = penilaian_kehadiran_kredit_hitung_santri_riwayat($pdo, $santri, $bobot);
+        $hasil = penilaian_kehadiran_kredit_hitung_santri_riwayat($pdo, $santri, $bobot, $startDate, $endDate, $kalenderHijriyahKey);
         if ($hasil !== null && (int) ($hasil['ringkas']['total'] ?? 0) > 0) {
             return ['santri' => $santri, 'hasil' => $hasil];
         }

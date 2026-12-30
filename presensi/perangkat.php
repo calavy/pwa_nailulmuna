@@ -186,6 +186,10 @@ require_once __DIR__ . '/../includes/header.php';
                         <td><code><?= htmlspecialchars((string) ($u['kode'] ?? '')) ?></code></td>
                         <td class="small"><?= htmlspecialchars((string) ($u['expires_at'] ?? '')) ?></td>
                         <td class="text-end">
+                            <button type="button" class="btn btn-sm btn-outline-primary js-unduh-qr-whitelist"
+                                    data-jenis="undang"
+                                    data-id="<?= (int) ($u['id'] ?? 0) ?>"
+                                    data-url="<?= htmlspecialchars(app_href('/api/presensi/qr_whitelist.php')) ?>">Download QR</button>
                             <form method="post" class="d-inline" onsubmit="return confirm('Batalkan undangan ini?');">
                                 <input type="hidden" name="action" value="batal_undang">
                                 <input type="hidden" name="undang_id" value="<?= (int) ($u['id'] ?? 0) ?>">
@@ -218,6 +222,10 @@ require_once __DIR__ . '/../includes/header.php';
                         <td class="small"><?= htmlspecialchars((string) ($p['terakhir_pakai_at'] ?? '—')) ?></td>
                         <td class="small"><?= htmlspecialchars((string) ($p['created_at'] ?? '')) ?></td>
                         <td class="text-end">
+                            <button type="button" class="btn btn-sm btn-outline-primary js-unduh-qr-whitelist"
+                                    data-jenis="perangkat"
+                                    data-id="<?= (int) ($p['id'] ?? 0) ?>"
+                                    data-url="<?= htmlspecialchars(app_href('/api/presensi/qr_whitelist.php')) ?>">Download QR</button>
                             <form method="post" class="d-inline" onsubmit="return confirm('Cabut perangkat ini? Scan dari HP itu akan ditolak.');">
                                 <input type="hidden" name="action" value="cabut_perangkat">
                                 <input type="hidden" name="perangkat_id" value="<?= (int) ($p['id'] ?? 0) ?>">
@@ -231,4 +239,6 @@ require_once __DIR__ . '/../includes/header.php';
         </div>
     <?php endif; ?>
 </div>
+<script src="<?= htmlspecialchars(app_vendor_qrcodejs_js_href()) ?>"></script>
+<script src="<?= htmlspecialchars(app_asset_href('/assets/js/presensi-perangkat-qr.js')) ?>"></script>
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>
