@@ -12,12 +12,9 @@ require_roles(['admin', 'pengurus']);
 
 yayasan_ensure_tables($pdo);
 
-$kbPanelOpen = (string) ($_GET['kb_open'] ?? '') === '1'
-    || (isset($_SERVER['REQUEST_URI']) && str_contains((string) $_SERVER['REQUEST_URI'], '#yp-keaktifan-bulan'));
 $kb = yayasan_keaktifan_bulan_pack_light($pdo);
 $pageTitle = 'Yayasan';
 $pageStylesheets = [app_asset_href('/assets/css/yayasan-portal.css')];
-$pageScripts = [app_asset_href('/assets/js/yayasan-period.js')];
 require_once __DIR__ . '/../includes/header.php';
 ?>
 
@@ -180,31 +177,11 @@ require_once __DIR__ . '/../includes/header.php';
             </a>
         </div>
     </div>
-
-    <?php if (!empty($kb['ready'])): ?>
-    <div class="collapse<?= $kbPanelOpen ? ' show' : '' ?>" id="ypKeaktifanBulanPanel">
-        <div id="ypKeaktifanBulanMount" class="mt-3" data-loaded="0">
-            <?php if ($kbPanelOpen): ?>
-            <div class="card border-0 shadow-sm">
-                <div class="card-body text-center text-muted py-4">
-                    <i class="fa-solid fa-spinner fa-spin me-1"></i> Memuat rekap keaktifan bulanan…
-                </div>
-            </div>
-            <?php endif; ?>
-        </div>
-    </div>
-    <?php endif; ?>
 </div>
 
 <script>
 window.__ypOperasional = <?= json_encode([
     'kasApi' => app_href('/api/yayasan/kas_status.php'),
-    'kbApi' => app_href('/api/yayasan/keaktifan_bulan_panel.php'),
-    'kbQuery' => array_filter([
-        'kb_refresh' => ($_GET['kb_refresh'] ?? '') === '1' ? '1' : null,
-        'tanpa_scan' => ($_GET['tanpa_scan'] ?? '') === '1' ? '1' : null,
-    ], static fn ($v) => $v !== null && $v !== ''),
-    'kbOpen' => $kbPanelOpen,
 ], JSON_UNESCAPED_UNICODE) ?>;
 
 (function () {
@@ -212,10 +189,6 @@ window.__ypOperasional = <?= json_encode([
     var kasBadge = document.getElementById('yp-kas-badge');
     var kasCard = document.getElementById('yp-card-kas-status');
     var tagihanCard = document.getElementById('yp-card-tagihan');
-    var kbMount = document.getElementById('ypKeaktifanBulanMount');
-    var kbPanel = document.getElementById('ypKeaktifanBulanPanel');
-    var kbBadge = document.getElementById('yp-kb-badge');
-    var kbLoaded = false;
 
     function esc(s) {
         var d = document.createElement('div');
@@ -268,110 +241,6 @@ window.__ypOperasional = <?= json_encode([
             });
     }
 
-    function runScriptsIn(root) {
-        var scripts = Array.prototype.slice.call(root.querySelectorAll('script'));
-        function runNext(i) {
-            if (i >= scripts.length) return;
-            var oldScript = scripts[i];
-            var s = document.createElement('script');
-            Array.prototype.forEach.call(oldScript.attributes, function (attr) {
-                s.setAttribute(attr.name, attr.value);
-            });
-            if (oldScript.src) {
-                s.onload = function () { runNext(i + 1); };
-                s.onerror = function () { runNext(i + 1); };
-                oldScript.parentNode.replaceChild(s, oldScript);
-            } else {
-                s.textContent = oldScript.textContent;
-                oldScript.parentNode.replaceChild(s, oldScript);
-                runNext(i + 1);
-            }
-        }
-        runNext(0);
-    }
-
-    function loadKbPanel(force) {
-        if (!kbMount || !cfg.kbApi) return;
-        if (kbLoaded && !force) return;
-        kbLoaded = true;
-        kbMount.dataset.loaded = 'loading';
-        kbMount.innerHTML = '<div class="card border-0 shadow-sm"><div class="card-body text-center text-muted py-4"><i class="fa-solid fa-spinner fa-spin me-1"></i> Memuat rekap…</div></div>';
-        var params = new URLSearchParams(cfg.kbQuery || {});
-        fetch(cfg.kbApi + '?' + params.toString(), { credentials: 'same-origin', headers: { Accept: 'application/json' } })
-            .then(function (r) { return r.json(); })
-            .then(function (data) {
-                if (data && data.ok && typeof data.html === 'string') {
-                    kbMount.innerHTML = data.html;
-                    runScriptsIn(kbMount);
-                    kbMount.dataset.loaded = '1';
-                    if (kbBadge) {
-                        var n = Number(data.perhatian_count || 0);
-                        kbBadge.className = 'badge mt-2 ' + (n > 0 ? 'text-bg-danger' : 'text-bg-success');
-                        kbBadge.textContent = n > 0 ? (n + ' perlu perhatian') : 'Kondisi baik';
-                    }
-                } else {
-                    kbLoaded = false;
-                    kbMount.innerHTML = '<div class="alert alert-warning small mb-0">Gagal memuat rekap bulanan.</div>';
-                }
-            })
-            .catch(function () {
-                kbLoaded = false;
-                kbMount.innerHTML = '<div class="alert alert-warning small mb-0">Gagal memuat rekap bulanan.</div>';
-            });
-    }
-
-    window.__ypReloadKbPanel = function (form, extra) {
-        if (!kbMount) return;
-        var q = {};
-        if (form instanceof HTMLFormElement) {
-            new FormData(form).forEach(function (v, k) {
-                if (v !== '') q[k] = v;
-            });
-        } else {
-            q = Object.assign({}, cfg.kbQuery || {});
-        }
-        if (extra && typeof extra === 'object') {
-            Object.keys(extra).forEach(function (k) {
-                if (extra[k] === null || extra[k] === undefined || extra[k] === '') {
-                    delete q[k];
-                } else {
-                    q[k] = extra[k];
-                }
-            });
-        }
-        cfg.kbQuery = q;
-        kbLoaded = false;
-        loadKbPanel(true);
-        try {
-            var url = new URL(window.location.href);
-            ['kb_mode', 'kb_month', 'kb_year', 'kb_tingkatan', 'kb_refresh', 'tanpa_scan'].forEach(function (k) {
-                url.searchParams.delete(k);
-            });
-            if (q.kb_refresh) url.searchParams.set('kb_refresh', q.kb_refresh);
-            if (q.tanpa_scan) url.searchParams.set('tanpa_scan', q.tanpa_scan);
-            url.hash = 'yp-keaktifan-bulan';
-            window.history.replaceState({}, '', url.pathname + url.search + url.hash);
-        } catch (e) { /* ignore */ }
-    };
-
-    document.addEventListener('click', function (e) {
-        var refreshBtn = e.target.closest('[data-yp-kb-refresh]');
-        if (refreshBtn && kbMount && kbMount.contains(refreshBtn)) {
-            window.__ypReloadKbPanel(null, { kb_refresh: '1' });
-            return;
-        }
-        var tanpaBtn = e.target.closest('[data-yp-kb-load-tanpa-scan]');
-        if (tanpaBtn && kbMount && kbMount.contains(tanpaBtn)) {
-            window.__ypReloadKbPanel(null, { tanpa_scan: '1' });
-        }
-    });
-
-    if (kbPanel) {
-        kbPanel.addEventListener('show.bs.collapse', loadKbPanel);
-    }
-    if (cfg.kbOpen) {
-        loadKbPanel();
-    }
     if ('requestIdleCallback' in window) {
         requestIdleCallback(loadKas, { timeout: 1200 });
     } else {

@@ -11,7 +11,7 @@ require_once __DIR__ . '/../helpers/penilaian_kehadiran_kredit.php';
 require_once __DIR__ . '/../helpers/pondok_cetak.php';
 
 $rekapKeaktifanPagePath = (string) ($rekapKeaktifanBasePath ?? '/rekap/santri_bagus.php');
-$rekapKeaktifanModulKicker = (string) ($rekapKeaktifanModulLabel ?? 'Modul Kajian · Poin & Keaktifan');
+$rekapKeaktifanModulKicker = (string) ($rekapKeaktifanModulLabel ?? 'Ketertiban · Rekap');
 
 require_roles(['admin', 'pengurus', 'petugas_absensi']);
 
@@ -273,7 +273,7 @@ require_once __DIR__ . '/../includes/header.php';
             <div class="mt-2 d-flex flex-wrap gap-2">
                 <a href="<?= htmlspecialchars(app_href('/rekap/index.php')) ?>" class="btn btn-outline-secondary btn-sm">Rekap presensi</a>
                 <?php if ($rekapKeaktifanPagePath !== '/yayasan/operasional.php'): ?>
-                <a href="<?= htmlspecialchars(app_href('/yayasan/operasional.php#yp-keaktifan-bulan')) ?>" class="btn btn-outline-secondary btn-sm">Dashboard Yayasan</a>
+                <a href="<?= htmlspecialchars(app_href('/yayasan/operasional.php')) ?>" class="btn btn-outline-secondary btn-sm">Dashboard Yayasan</a>
                 <?php endif; ?>
             </div>
         </form>

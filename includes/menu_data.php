@@ -24,7 +24,7 @@ if ($__currentRoleForMenu === 'pembimbing' && !$__isSuperAdminForMenu) {
         '/pembimbing/dashboard.php?view=kehadiran_saya' => 'Kehadiran Saya',
         '/presensi/scan.php' => 'Presensi',
         '/pembimbing/dashboard.php?view=keaktivan' => 'Keaktifan',
-        '/perizinan/index.php' => 'Perizinan',
+        '/perizinan/index.php' => 'Persetujuan petugas',
         '/jadwal/index.php' => 'Jadwal Kegiatan',
         '/pembimbing/perizinan.php' => 'Atur Kegiatan Hari Ini',
         '/pembimbing/tugas/index.php' => 'Tugas Ikhtibar',
@@ -87,7 +87,7 @@ if ($__currentRoleForMenu === 'pembimbing' && !$__isSuperAdminForMenu) {
         $pbId = (int) ($menuFlags['pembimbing_id'] ?? 0);
 
         if (!empty($menuFlags['setoran_portal_ok'])) {
-            $__pbMenuItems['/pembimbing/setoran_dashboard.php'] = 'Dashboard Setoran';
+            $__pbMenuItems['/pembimbing/setoran_dashboard.php'] = 'Portal Setoran Pembimbing';
             $__pbMenuItems['/pembimbing/setoran.php'] = 'Scan Setoran';
             $__pbMenuItems['/pembimbing/setoran_keaktivan.php'] = 'Keaktifan Setoran';
             $__pbMenuItems['/pembimbing/setoran_perolehan.php'] = 'Perolehan Setoran';
@@ -158,9 +158,9 @@ return [
         '/jadwal/kegiatan.php' => 'Kegiatan (Ta\'lim / Jama\'ah)',
         '/jadwal/import.php' => 'Import Jadwal',
         '/jadwal/edit.php' => 'Edit Jadwal',
-        '/rekap/keaktivan_sdm.php' => 'Keaktivan SDM (Pembimbing & Munawib)',
+        '/rekap/keaktivan_sdm.php' => 'Keaktifan SDM (Pembimbing & Munawib)',
         '/rekap/pembimbing_kehadiran.php' => 'Rekap Kehadiran Pembimbing',
-        '/rekap/keaktifan_hari.php' => 'Keaktifan Hari Ini',
+        '/rekap/keaktifan_hari.php' => 'Keaktifan santri hari ini (Rekap)',
         '/rekap/munawib.php' => 'Laporan Munawib',
         '/rekap/kegiatan_khusus.php' => 'Rekap Kegiatan Khusus',
         '/pembimbing/munawib.php' => 'Data Munawib',
@@ -170,8 +170,8 @@ return [
         '/inventaris/scan.php' => 'Pindai Barang',
         '/akademik/hafalan.php' => 'Setoran Hafalan',
         '/akademik/setoran.php' => 'Setoran Hafalan (Hub)',
-        '/akademik/setoran_dashboard.php' => 'Dashboard Setoran',
-        '/pembimbing/setoran_dashboard.php' => 'Portal Setoran',
+        '/akademik/setoran_dashboard.php' => 'Dashboard Setoran (Admin)',
+        '/pembimbing/setoran_dashboard.php' => 'Portal Setoran Pembimbing',
         '/pembimbing/setoran.php' => 'Scan Setoran',
         '/akademik/setoran_rekap.php' => 'Rekap Setoran',
         '/akademik/setoran_rekap_kitab.php' => 'Rekap Setoran per Kitab',
@@ -193,9 +193,9 @@ return [
         '/akademik/ikhtibar_rekap.php' => 'Rekap Tugas Ikhtibar',
         '/akademik/nilai_ikhtibar.php' => 'Nilai Ikhtibar per Mapel',
         '/settings/akses_mukimin.php' => 'Akses Portal Mukimin',
-        '/settings/pesantren.php' => 'Master Pesantren',
+        '/settings/pesantren.php' => 'Profil Pondok',
         '/settings/surat_cetak.php' => 'Kop & Template Surat',
-        '/settings/wa_otomatis.php' => 'Integrasi',
+        '/settings/wa_otomatis.php' => 'WA Otomatis',
         '/settings/wa_akun.php' => 'Nomor WhatsApp',
         '/settings/wa_laporan_kelas_kosong.php' => 'Laporan WA Kelas Kosong',
         '/settings/peraturan.php' => 'Peraturan Poin',
@@ -210,7 +210,7 @@ return [
         '/perizinan/laporan_petugas.php' => 'Laporan petugas izin',
         '/perizinan/hub.php' => 'Perizinan Santri (Hub)',
         '/kesehatan/rekomendasi.php' => 'Rekomendasi kesehatan',
-        '/perizinan/index.php' => 'Persetujuan Izin',
+        '/perizinan/index.php' => 'Persetujuan petugas',
         '/perizinan/rekap_aktif.php' => 'Rekap Izin Aktif',
         '/perizinan/izin_tetap.php' => 'Izin Tetap Hidmah',
         '/perizinan/izin_rombongan.php' => 'Izin Rombongan',
@@ -225,7 +225,7 @@ return [
         '/rekap/alpa_santri.php' => 'Laporan ALPA Putra',
         '/pengasuh/dashboard.php' => 'Dashboard Pengasuh',
         '/pengasuh/laporan_hari.php' => 'Laporan Hari Ini',
-        '/pengasuh/perizinan.php' => 'Persetujuan Izin Pengasuh',
+        '/pengasuh/perizinan.php' => 'Persetujuan pengasuh',
         '/pengasuh/nilai_keaktifan.php' => 'Nilai Keaktifan Santri',
         '/rekap/index.php' => 'Rekap Presensi',
         '/rekap/presensi.php' => 'Rekap Presensi (Hub)',
@@ -285,7 +285,7 @@ return [
         '/pkpps/tugas/rekap.php' => 'Rekap Tugas PKPPS',
         '/pkpps/rapor.php' => 'Rapor PKPPS',
         '/pkpps/pengaturan_rapor.php' => 'Pengaturan Rapor PKPPS',
-        '/rekap/pkpps_keaktivan.php' => 'Keaktivan PKPPS',
+        '/rekap/pkpps_keaktivan.php' => 'Keaktifan PKPPS',
         '/rekap/pkpps_keaktifan_hari.php' => 'Keaktifan PKPPS Hari Ini',
         '/settings/kelas_syahriyah.php' => 'Jenis Syahriyah (master)',
         '/pembayaran/rekap_pos.php' => 'Rekap per POS',
@@ -299,7 +299,7 @@ return [
         '/settings/midtrans.php' => 'Pembayaran Midtrans',
         '/settings/laporan_snapshot.php' => 'Snapshot Laporan Google Sheet',
         '/settings/google_calendar.php' => 'Sinkron Google Calendar',
-        '/settings/admin.php' => 'Akses & Sistem',
+        '/settings/admin.php' => 'Kelola Akses User',
         '/settings/portal_pembimbing.php' => 'Banner Portal Pembimbing',
         '/settings/presensi_data.php' => 'Kelola Data Presensi',
         '/settings/backup_csv.php' => 'Backup CSV Database',
@@ -315,7 +315,7 @@ return [
         '/yayasan/ringkasan.php' => 'Yayasan — To-Do & Agenda',
         '/yayasan/ketertiban.php' => 'Menu Ketertiban',
         '/yayasan/kesehatan.php' => 'Laporan Kesehatan',
-        '/yayasan/keaktifan.php' => 'Keaktifan Hari Ini',
+        '/yayasan/keaktifan.php' => 'Keaktifan hari ini (Yayasan)',
         '/yayasan/keaktifan_ranking.php' => 'Ranking Keaktifan Tingkatan',
         '/yayasan/sdm_hari.php' => 'Keaktifan SDM Hari Ini',
         '/yayasan/executive.php' => 'Executive Summary',
@@ -356,7 +356,7 @@ return [
                 '/kesehatan/rekomendasi.php',
             ]],
         ]],
-        ['type' => 'group', 'id' => 'menu-grp-ketertiban', 'label' => 'Ketertiban', 'icon' => 'fa-solid fa-shield-halved', 'sections' => [
+        ['type' => 'group', 'id' => 'menu-grp-ketertiban', 'label' => 'Presensi & Poin', 'icon' => 'fa-solid fa-shield-halved', 'sections' => [
             ['title' => 'Jadwal & Scan', 'paths' => [
                 '/jadwal/index.php',
                 '/presensi/scan.php',

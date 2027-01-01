@@ -136,7 +136,7 @@ require_once __DIR__ . '/../includes/header.php';
             <li>Atur beban Berat/Sedang/Ringan per kitab (kegiatan Ta'lim) di <a href="<?= htmlspecialchars(app_href('/settings/payroll_kegiatan.php')) ?>">Beban Payroll Ta'lim</a>.</li>
             <li>Di profil pembimbing, tentukan <strong>Gaji Pokok</strong> saja (tunjangan tetap bulanan).</li>
             <li>Sistem mengumpulkan jam kerja per kitab dari presensi scan setiap bulan.</li>
-            <li>Lihat hasil di <a href="<?= htmlspecialchars(app_href('/rekap/pembimbing.php')) ?>">Rekap Pembimbing</a>:
+            <li>Lihat hasil di <a href="<?= htmlspecialchars(app_href('/rekap/pembimbing.php')) ?>">Payroll Pembimbing</a>:
                 <code>total_gaji = gaji_pokok + Σ(jam_kitab × tarif[beban kitab])</code> — tanpa tarif rata-rata.
             </li>
         </ol>

@@ -4608,8 +4608,8 @@ function filter_menu_items_by_acl(PDO $pdo, array $menuItems, array $permissionP
 {
     $userId = (int) ($_SESSION['user']['id'] ?? 0);
 
-    $menuSig = md5(implode('|', array_keys($menuItems)));
-    $cacheKey = 'menu_items_acl_v4_' . $userId;
+    $menuSig = md5(serialize($menuItems));
+    $cacheKey = 'menu_items_acl_v5_' . $userId;
     $sigKey = 'menu_items_acl_sig_' . $userId;
     if (
         $userId > 0
@@ -4669,6 +4669,15 @@ function filter_menu_items_by_acl(PDO $pdo, array $menuItems, array $permissionP
 
 function enforce_route_acl_or_redirect(PDO $pdo, string $requestPath, array $permissionPathMap): void
 {
+    if (str_contains($requestPath, '/rekap/uji_persen_kredit.php')) {
+        require_once __DIR__ . '/../includes/auth.php';
+        if (!function_exists('is_super_admin') || !is_super_admin()) {
+            set_flash('error', 'Anda tidak memiliki akses ke fitur ini. Hubungi admin super.');
+            require_once __DIR__ . '/app_path.php';
+            app_redirect('rekap/santri_bagus.php');
+        }
+    }
+
     $allowedMap = get_allowed_permission_key_map($pdo);
     if ($allowedMap === null) {
         return;
@@ -4819,7 +4828,7 @@ function settings_pengaturan_nav_items(?PDO $pdo = null): array
         if ($path !== '' && isset($menuItems[$path])) {
             $out[] = [
                 'path' => $path,
-                'label' => (string) ($menuItems[$path] ?? ($item['label'] ?? '')),
+                'label' => (string) (($item['label'] ?? '') !== '' ? $item['label'] : ($menuItems[$path] ?? '')),
                 'icon' => (string) ($item['icon'] ?? 'fa-solid fa-circle'),
                 'group' => (string) ($item['group'] ?? ''),
             ];

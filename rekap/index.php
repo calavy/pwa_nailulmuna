@@ -238,7 +238,7 @@ $flashErr = get_flash('error');
         <?php if (($_SESSION['user']['role'] ?? '') === 'admin'): ?>
             <div class="d-flex justify-content-end mb-2">
                 <a href="/rekap/perizinan.php" class="btn btn-outline-primary btn-sm me-2">Rekap Perizinan</a>
-                <a href="/rekap/pembimbing.php" class="btn btn-outline-secondary btn-sm">Rekap Pembimbing</a>
+                <a href="/rekap/pembimbing.php" class="btn btn-outline-secondary btn-sm">Payroll Pembimbing</a>
             </div>
         <?php else: ?>
             <div class="d-flex justify-content-end mb-2">

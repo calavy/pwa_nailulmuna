@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /**
- * Panel rekap keaktifan bulanan (di dalam collapse dashboard yayasan).
+ * Panel rekap keaktifan bulanan (ringkasan; pintu masuk resmi di Rekap Keaktifan Santri).
  *
  * @var array<string, mixed> $kb
  * @var string $kbFormAction
@@ -61,9 +61,9 @@ $kbSaran = $kbSaran ?? yayasan_keaktifan_bulan_saran($kb);
                     <a class="btn btn-sm btn-outline-info" href="<?= htmlspecialchars(app_href('/yayasan/keaktifan.php')) ?>">
                         <i class="fa-solid fa-signal me-1"></i>Hari ini
                     </a>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="collapse" data-bs-target="#ypKeaktifanBulanPanel" aria-controls="ypKeaktifanBulanPanel">
-                        <i class="fa-solid fa-xmark me-1"></i>Tutup
-                    </button>
+                    <a class="btn btn-sm btn-outline-primary" href="<?= htmlspecialchars(app_href('/rekap/santri_bagus.php')) ?>">
+                        <i class="fa-solid fa-arrow-up-right-from-square me-1"></i>Rekap lengkap
+                    </a>
                 </div>
             </div>
 
@@ -190,33 +190,3 @@ $kbSaran = $kbSaran ?? yayasan_keaktifan_bulan_saran($kb);
         </div>
     </div>
 </section>
-
-<script>
-(function () {
-    var panel = document.getElementById('ypKeaktifanBulanPanel');
-    var toggle = document.getElementById('ypKeaktifanBulanToggle');
-    if (!panel || !toggle) {
-        return;
-    }
-    function syncHint() {
-        var open = panel.classList.contains('show');
-        var hint = toggle.querySelector('.yp-nav-card__hint-text');
-        if (hint) {
-            hint.textContent = open ? 'Ketuk untuk tutup' : 'Ketuk untuk buka';
-        }
-    }
-    panel.addEventListener('shown.bs.collapse', syncHint);
-    panel.addEventListener('hidden.bs.collapse', syncHint);
-    if (window.location.hash === '#yp-keaktifan-bulan' && !panel.classList.contains('show')) {
-        if (window.bootstrap && bootstrap.Collapse) {
-            bootstrap.Collapse.getOrCreateInstance(panel, { toggle: false }).show();
-        }
-    }
-    panel.addEventListener('shown.bs.collapse', function () {
-        var anchor = document.getElementById('yp-keaktifan-bulan');
-        if (anchor && typeof anchor.scrollIntoView === 'function') {
-            anchor.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }
-    });
-})();
-</script>

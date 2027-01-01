@@ -211,7 +211,7 @@ require_once __DIR__ . '/../includes/header.php';
             <li>Di halaman ini, pilih beban payroll tiap kegiatan Ta'lim sesuai tingkat kesulitan mengajar/mengasuh.</li>
             <li>Daftar kegiatan diambil dari master <a href="<?= htmlspecialchars(app_href('/jadwal/kegiatan.php')) ?>">Jadwal → Kegiatan</a> (kategori Ta'lim saja).</li>
             <li>Sistem menghitung gaji per jam pembimbing dari presensi: <code>Σ(jam scan × tarif[beban kegiatan])</code> + gaji pokok.</li>
-            <li>Lihat hasil di <a href="<?= htmlspecialchars(app_href('/rekap/pembimbing.php')) ?>">Rekap Pembimbing</a>.</li>
+            <li>Lihat hasil di <a href="<?= htmlspecialchars(app_href('/rekap/pembimbing.php')) ?>">Payroll Pembimbing</a>.</li>
         </ol>
     </div>
 </div>

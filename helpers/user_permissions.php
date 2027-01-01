@@ -562,7 +562,7 @@ function user_permission_path_map_base(): array
         '/pembimbing/presensi.php' => 'presensi_scan',
         '/pembimbing/perizinan.php' => 'pembimbing_perizinan',
         '/rekap/santri_bagus.php' => 'rekap_keaktifan',
-        '/rekap/uji_persen_kredit.php' => 'rekap_keaktifan',
+        '/rekap/uji_persen_kredit.php' => 'super_admin',
         '/yayasan/keaktifan_rekap.php' => 'rekap_keaktifan',
         '/pengasuh/dashboard.php' => 'rekap_keaktifan_hari',
         '/pengasuh/laporan_hari.php' => 'rekap_keaktifan_hari',
@@ -826,6 +826,13 @@ function user_permission_alt_keys_for_path(string $requestPath): array
  */
 function user_permission_allowed_for_path(string $requestPath, string $primaryKey, array $allowedMap): bool
 {
+    if ($primaryKey === 'super_admin') {
+        if (!function_exists('is_super_admin')) {
+            require_once __DIR__ . '/../includes/auth.php';
+        }
+
+        return function_exists('is_super_admin') && is_super_admin();
+    }
     if ($primaryKey !== '' && isset($allowedMap[$primaryKey])) {
         return true;
     }
