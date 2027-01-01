@@ -42,11 +42,14 @@ if ($groups !== []): ?>
                 $truncated = true;
                 break;
             }
+            $titleNote = '';
             if ($viewKat === 'jamaah') {
                 $first = $groupItems[0] ?? [];
                 $title = trim((string) ($first['nama_kegiatan'] ?? '—'));
             } else {
-                $title = (string) $groupKey;
+                $labelMingguan = jadwal_tingkatan_label_mingguan((string) $groupKey, $groups);
+                $title = (string) ($labelMingguan['title'] ?? $groupKey);
+                $titleNote = (string) ($labelMingguan['note'] ?? '');
             }
             if ($title === '' || $title === '—' && $viewKat === 'taalim') {
                 $title = '—';

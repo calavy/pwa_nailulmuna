@@ -57,6 +57,27 @@ $komponenEdit = is_array($edit) ? inventaris_barang_komponen_list($pdo, (int) $e
 $sheetEdit = is_array($edit)
     ? inventaris_barang_sheet_dari_baris($edit)
     : ['lokasi' => 'LAB', 'kategori' => 'PC', 'urut' => inventaris_barang_nomor_urut_berikutnya($pdo, 'LAB', 'PC'), 'induk' => ''];
+$indukKunci = false;
+$indukPrefill = null;
+$indukPrefillId = (int) ($_GET['induk_id'] ?? 0);
+if (!is_array($edit) && $indukPrefillId > 0) {
+    $calonInduk = inventaris_barang_find($pdo, $indukPrefillId);
+    if (is_array($calonInduk) && trim((string) ($calonInduk['kode'] ?? '')) !== '') {
+        $indukPrefill = $calonInduk;
+        $indukKunci = true;
+        $sheetEdit['induk'] = strtoupper(trim((string) $calonInduk['kode']));
+        $sheetInduk = inventaris_barang_sheet_dari_baris($calonInduk);
+        if ($sheetInduk['lokasi'] !== '') {
+            $sheetEdit['lokasi'] = $sheetInduk['lokasi'];
+        }
+        if ($sheetInduk['kategori'] !== '') {
+            $sheetEdit['kategori'] = $sheetInduk['kategori'];
+        }
+        if ($sheetEdit['lokasi'] !== '' && $sheetEdit['kategori'] !== '') {
+            $sheetEdit['urut'] = inventaris_barang_nomor_urut_berikutnya($pdo, $sheetEdit['lokasi'], $sheetEdit['kategori']);
+        }
+    }
+}
 $lokasiDetail = is_array($edit) ? inventaris_barang_lokasi_detail($edit) : '';
 $kodePratinjau = inventaris_barang_susun_kode($sheetEdit['lokasi'], $sheetEdit['kategori'], $sheetEdit['urut']);
 if ($kodePratinjau === '' && is_array($edit)) {
@@ -64,7 +85,22 @@ if ($kodePratinjau === '' && is_array($edit)) {
 }
 $pakaiKodeLama = is_array($edit) && ($sheetEdit['lokasi'] === '' || $sheetEdit['kategori'] === '' || $sheetEdit['urut'] === '');
 $petaUrut = inventaris_barang_peta_urut($pdo);
-$kodeSaran = $pdo->query('SELECT kode FROM inventaris_barang ORDER BY kode ASC')->fetchAll(PDO::FETCH_COLUMN) ?: [];
+$indukPilihan = [];
+$stInduk = $pdo->query('SELECT id, kode, nama, kode_induk, is_aktif FROM inventaris_barang ORDER BY kode ASC');
+foreach ($stInduk ? ($stInduk->fetchAll(PDO::FETCH_ASSOC) ?: []) : [] as $calonIndukRow) {
+    $kodeCalon = strtoupper(trim((string) ($calonIndukRow['kode'] ?? '')));
+    if ($kodeCalon === '') {
+        continue;
+    }
+    if (is_array($edit) && (int) ($calonIndukRow['id'] ?? 0) === (int) $edit['id']) {
+        continue;
+    }
+    $utama = trim((string) ($calonIndukRow['kode_induk'] ?? '')) === '';
+    $indukSaatIni = $sheetEdit['induk'] !== '' && $kodeCalon === $sheetEdit['induk'];
+    if ($utama || $indukSaatIni) {
+        $indukPilihan[] = $calonIndukRow;
+    }
+}
 $rows = inventaris_barang_list($pdo, $filter);
 $ringkas = inventaris_barang_ringkas($pdo);
 $qsKeep = array_filter([
@@ -82,6 +118,20 @@ $val = static function (string $key, string $default = '') use ($edit): string {
 
     return (string) ($edit[$key] ?? $default);
 };
+$detailTerbuka = is_array($edit) && (
+    $lokasiDetail !== ''
+    || $val('nama_label') !== ''
+    || $val('merk') !== ''
+    || $val('asal_barang') !== ''
+    || $val('penanggung_jawab') !== ''
+    || $val('status_kelengkapan', 'Lengkap') !== 'Lengkap'
+    || $val('tanggal_cek') !== ''
+    || $val('catatan_kekurangan') !== ''
+    || $val('keterangan') !== ''
+    || $komponenEdit !== []
+    || (int) ($edit['is_aktif'] ?? 1) !== 1
+);
+$judulForm = is_array($edit) ? 'Ubah barang' : ($indukKunci ? 'Tambah komponen' : 'Tambah barang');
 
 $pageTitle = 'Kelengkapan Barang';
 require_once __DIR__ . '/../includes/header.php';
@@ -117,11 +167,16 @@ require_once __DIR__ . '/../includes/header.php';
 <div class="card shadow-sm mb-4">
     <div class="card-body">
         <div class="d-flex justify-content-between align-items-center mb-3">
-            <h2 class="h5 mb-0"><?= $edit ? 'Ubah barang' : 'Tambah barang' ?></h2>
-            <?php if ($edit): ?>
+            <h2 class="h5 mb-0"><?= htmlspecialchars($judulForm) ?></h2>
+            <?php if ($edit || $indukKunci): ?>
                 <a class="btn btn-sm btn-outline-secondary" href="<?= htmlspecialchars(app_href('/inventaris/index.php') . ($qsKeep === [] ? '' : ('?' . http_build_query($qsKeep)))) ?>">Batal</a>
             <?php endif; ?>
         </div>
+        <?php if ($indukKunci && is_array($indukPrefill)): ?>
+            <p class="small text-muted mb-3">Komponen untuk <strong><?= htmlspecialchars((string) $indukPrefill['kode']) ?></strong> · <?= htmlspecialchars((string) $indukPrefill['nama']) ?>. Kode induk sudah terisi dan dikunci.</p>
+        <?php elseif (!$edit): ?>
+            <p class="small text-muted mb-3">Isi data inti dulu. Detail tambahan boleh dilewati dan tetap bisa dilengkapi nanti.</p>
+        <?php endif; ?>
         <form method="post" class="row g-3">
             <input type="hidden" name="action" value="<?= $edit ? 'update' : 'create' ?>">
             <?php if ($edit): ?>
@@ -165,53 +220,31 @@ require_once __DIR__ . '/../includes/header.php';
                             <label class="form-label small mb-1" for="nomor_urut">No. urut</label>
                             <input type="text" name="nomor_urut" id="nomor_urut" class="form-control form-control-sm text-uppercase" maxlength="8" value="<?= htmlspecialchars($sheetEdit['urut']) ?>" placeholder="01" inputmode="numeric">
                         </div>
-                        <div class="col-12">
-                            <label class="form-label small mb-1" for="kode_induk">Kode induk (opsional, untuk komponen)</label>
-                            <input type="text" name="kode_induk" id="kode_induk" class="form-control form-control-sm text-uppercase" maxlength="64" value="<?= htmlspecialchars($sheetEdit['induk']) ?>" list="saran-kode-induk" placeholder="Kosongkan, atau contoh LAB-PC-01">
-                            <datalist id="saran-kode-induk">
-                                <?php foreach ($kodeSaran as $saran): ?>
-                                    <option value="<?= htmlspecialchars((string) $saran) ?>"></option>
-                                <?php endforeach; ?>
-                            </datalist>
-                        </div>
                     </div>
-                    <p class="form-text mb-0 mt-2">Barang utama memakai kode seperti <code>LAB-PC-01</code>. Komponen yang perlu stiker sendiri dicatat terpisah dengan kode induk.</p>
+                    <p class="form-text mb-0 mt-2">Barang utama memakai kode seperti <code>LAB-PC-01</code>. Komponen yang perlu stiker sendiri dicatat terpisah dengan barang induk.</p>
                 </div>
             </div>
-            <div class="col-md-8">
+            <div class="col-12">
                 <label class="form-label small">Nama barang</label>
                 <input type="text" name="nama" class="form-control" maxlength="160" required value="<?= htmlspecialchars($val('nama')) ?>" placeholder="Contoh: Komputer laboratorium">
             </div>
-            <div class="col-md-4">
-                <label class="form-label small" for="lokasi">Detail tempat</label>
-                <input type="text" name="lokasi" id="lokasi" class="form-control" maxlength="120" value="<?= htmlspecialchars($lokasiDetail) ?>" placeholder="Kamar, ruang, atau gedung">
-            </div>
-            <div class="col-12">
-                <label class="form-label small" for="nama_label">Nama label</label>
-                <input type="text" name="nama_label" id="nama_label" class="form-control" maxlength="160" value="<?= htmlspecialchars($val('nama_label')) ?>" placeholder="Nama pendek, jika berbeda dari nama barang">
-                <div class="form-text">Dipakai di daftar jika diisi. Teks besar pada stiker tetap kode barang.</div>
-            </div>
-            <div class="col-md-3">
-                <label class="form-label small">Merk</label>
-                <input type="text" name="merk" class="form-control" maxlength="120" value="<?= htmlspecialchars($val('merk')) ?>">
-            </div>
-            <div class="col-md-4">
-                <label class="form-label small">Asal barang</label>
-                <input type="text" name="asal_barang" class="form-control" maxlength="160" value="<?= htmlspecialchars($val('asal_barang')) ?>" placeholder="Contoh: pembelian, hibah, wakaf">
-            </div>
-            <div class="col-md-3">
-                <label class="form-label small">Penanggung jawab</label>
-                <input type="text" name="penanggung_jawab" class="form-control" maxlength="120" value="<?= htmlspecialchars($val('penanggung_jawab')) ?>">
-            </div>
-            <div class="col-6 col-md-2">
+            <div class="col-6 col-md-3">
                 <label class="form-label small">Jumlah</label>
                 <input type="number" name="jumlah" class="form-control" min="1" max="99999" value="<?= (int) ($edit['jumlah'] ?? 1) ?>">
             </div>
-            <div class="col-6 col-md-2">
+            <div class="col-6 col-md-3">
                 <label class="form-label small">Satuan</label>
                 <input type="text" name="satuan" class="form-control" maxlength="40" value="<?= htmlspecialchars($val('satuan', 'unit')) ?>">
             </div>
-            <div class="col-md-4">
+            <div class="col-md-3">
+                <label class="form-label small">Kondisi awal</label>
+                <select name="kondisi" class="form-select">
+                    <?php foreach (inventaris_barang_kondisi_options() as $opt): ?>
+                        <option value="<?= htmlspecialchars($opt) ?>"<?= $val('kondisi', 'Baik') === $opt ? ' selected' : '' ?>><?= htmlspecialchars($opt) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="col-md-3">
                 <label class="form-label small">Status barang</label>
                 <select name="status_barang" class="form-select">
                     <?php foreach (inventaris_barang_status_pakai_options() as $opt): ?>
@@ -219,68 +252,110 @@ require_once __DIR__ . '/../includes/header.php';
                     <?php endforeach; ?>
                 </select>
             </div>
-            <div class="col-md-4">
-                <label class="form-label small">Kondisi</label>
-                <select name="kondisi" class="form-select">
-                    <?php foreach (inventaris_barang_kondisi_options() as $opt): ?>
-                        <option value="<?= htmlspecialchars($opt) ?>"<?= $val('kondisi', 'Baik') === $opt ? ' selected' : '' ?>><?= htmlspecialchars($opt) ?></option>
-                    <?php endforeach; ?>
-                </select>
-            </div>
-            <div class="col-md-4">
-                <label class="form-label small">Kelengkapan</label>
-                <select name="status_kelengkapan" class="form-select">
-                    <?php foreach (inventaris_barang_status_options() as $opt): ?>
-                        <option value="<?= htmlspecialchars($opt) ?>"<?= $val('status_kelengkapan', 'Lengkap') === $opt ? ' selected' : '' ?>><?= htmlspecialchars($opt) ?></option>
-                    <?php endforeach; ?>
-                </select>
-            </div>
-            <div class="col-md-4">
-                <label class="form-label small">Tanggal cek</label>
-                <input type="date" name="tanggal_cek" class="form-control" value="<?= htmlspecialchars($val('tanggal_cek')) ?>">
-            </div>
-            <div class="col-md-6">
-                <label class="form-label small">Catatan kekurangan</label>
-                <input type="text" name="catatan_kekurangan" class="form-control" maxlength="500" value="<?= htmlspecialchars($val('catatan_kekurangan')) ?>" placeholder="Apa yang kurang, jika tidak lengkap">
-            </div>
-            <div class="col-md-6">
-                <label class="form-label small">Keterangan</label>
-                <input type="text" name="keterangan" class="form-control" maxlength="500" value="<?= htmlspecialchars($val('keterangan')) ?>">
+            <div class="col-12">
+                <label class="form-label small mb-1" for="kode_induk">Kode induk (opsional, untuk komponen)</label>
+                <?php if ($indukKunci): ?>
+                    <input type="hidden" name="kode_induk" value="<?= htmlspecialchars($sheetEdit['induk']) ?>">
+                    <select id="kode_induk" class="form-select" disabled>
+                        <option value="<?= htmlspecialchars($sheetEdit['induk']) ?>" selected><?= htmlspecialchars($sheetEdit['induk'] . (is_array($indukPrefill) ? ' · ' . (string) $indukPrefill['nama'] : '')) ?></option>
+                    </select>
+                <?php else: ?>
+                    <select name="kode_induk" id="kode_induk" class="form-select">
+                        <option value="">Barang utama (tanpa induk)</option>
+                        <?php foreach ($indukPilihan as $pilihanInduk): ?>
+                            <?php $kodePilihan = strtoupper(trim((string) ($pilihanInduk['kode'] ?? ''))); ?>
+                            <option value="<?= htmlspecialchars($kodePilihan) ?>"<?= $sheetEdit['induk'] === $kodePilihan ? ' selected' : '' ?>><?= htmlspecialchars($kodePilihan . ' · ' . (string) ($pilihanInduk['nama'] ?? '')) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                <?php endif; ?>
+                <div class="form-text">Pilih barang utama yang sudah terdaftar. Tidak perlu mengetik kode manual.</div>
             </div>
             <div class="col-12">
-                <div class="d-flex justify-content-between align-items-center mb-1">
-                    <label class="form-label small mb-0">Komponen barang</label>
-                    <button type="button" class="btn btn-sm btn-outline-primary" id="tambah-komponen">Tambah komponen</button>
-                </div>
-                <p class="form-text mt-0">Jika ada komponen, status kelengkapan barang mengikuti komponen: lengkap hanya bila semuanya lengkap.</p>
-                <div id="daftar-komponen" class="d-flex flex-column gap-2">
-                    <?php foreach ($komponenEdit as $komponen): ?>
-                        <div class="row g-2 komponen-baris">
-                            <div class="col-md-5">
-                                <input type="text" name="komponen_nama[]" class="form-control form-control-sm" maxlength="160" placeholder="Nama komponen" value="<?= htmlspecialchars((string) $komponen['nama']) ?>">
+                <button class="btn btn-link btn-sm p-0 text-decoration-none" type="button" data-bs-toggle="collapse" data-bs-target="#inventarisDetailTambahan" aria-expanded="<?= $detailTerbuka ? 'true' : 'false' ?>" aria-controls="inventarisDetailTambahan">
+                    Detail Tambahan (opsional)
+                </button>
+                <div class="collapse<?= $detailTerbuka ? ' show' : '' ?> mt-2" id="inventarisDetailTambahan">
+                    <div class="border rounded-3 p-3">
+                        <div class="row g-3">
+                            <div class="col-md-4">
+                                <label class="form-label small" for="lokasi">Detail tempat</label>
+                                <input type="text" name="lokasi" id="lokasi" class="form-control" maxlength="120" value="<?= htmlspecialchars($lokasiDetail) ?>" placeholder="Kamar, ruang, atau gedung">
                             </div>
-                            <div class="col-md-3">
-                                <select name="komponen_status[]" class="form-select form-select-sm">
+                            <div class="col-md-8">
+                                <label class="form-label small" for="nama_label">Nama label</label>
+                                <input type="text" name="nama_label" id="nama_label" class="form-control" maxlength="160" value="<?= htmlspecialchars($val('nama_label')) ?>" placeholder="Nama pendek, jika berbeda dari nama barang">
+                                <div class="form-text">Dipakai di daftar jika diisi. Teks besar pada stiker tetap kode barang.</div>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small">Merk</label>
+                                <input type="text" name="merk" class="form-control" maxlength="120" value="<?= htmlspecialchars($val('merk')) ?>">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small">Asal barang</label>
+                                <input type="text" name="asal_barang" class="form-control" maxlength="160" value="<?= htmlspecialchars($val('asal_barang')) ?>" placeholder="Contoh: pembelian, hibah, wakaf">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small">Penanggung jawab</label>
+                                <input type="text" name="penanggung_jawab" class="form-control" maxlength="120" value="<?= htmlspecialchars($val('penanggung_jawab')) ?>">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small">Kelengkapan</label>
+                                <select name="status_kelengkapan" class="form-select">
                                     <?php foreach (inventaris_barang_status_options() as $opt): ?>
-                                        <option value="<?= htmlspecialchars($opt) ?>"<?= (string) $komponen['status'] === $opt ? ' selected' : '' ?>><?= htmlspecialchars($opt) ?></option>
+                                        <option value="<?= htmlspecialchars($opt) ?>"<?= $val('status_kelengkapan', 'Lengkap') === $opt ? ' selected' : '' ?>><?= htmlspecialchars($opt) ?></option>
                                     <?php endforeach; ?>
                                 </select>
                             </div>
-                            <div class="col-md-3">
-                                <input type="text" name="komponen_catatan[]" class="form-control form-control-sm" maxlength="255" placeholder="Catatan" value="<?= htmlspecialchars((string) ($komponen['catatan'] ?? '')) ?>">
+                            <div class="col-md-4">
+                                <label class="form-label small">Tanggal cek</label>
+                                <input type="date" name="tanggal_cek" class="form-control" value="<?= htmlspecialchars($val('tanggal_cek')) ?>">
                             </div>
-                            <div class="col-md-1">
-                                <button type="button" class="btn btn-sm btn-outline-danger w-100 hapus-komponen">Hapus</button>
+                            <div class="col-md-6">
+                                <label class="form-label small">Catatan kekurangan</label>
+                                <input type="text" name="catatan_kekurangan" class="form-control" maxlength="500" value="<?= htmlspecialchars($val('catatan_kekurangan')) ?>" placeholder="Apa yang kurang, jika tidak lengkap">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small">Keterangan</label>
+                                <input type="text" name="keterangan" class="form-control" maxlength="500" value="<?= htmlspecialchars($val('keterangan')) ?>">
+                            </div>
+                            <div class="col-12">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <label class="form-label small mb-0">Komponen barang</label>
+                                    <button type="button" class="btn btn-sm btn-outline-primary" id="tambah-komponen">Tambah komponen</button>
+                                </div>
+                                <p class="form-text mt-0">Jika ada komponen, status kelengkapan barang mengikuti komponen: lengkap hanya bila semuanya lengkap.</p>
+                                <div id="daftar-komponen" class="d-flex flex-column gap-2">
+                                    <?php foreach ($komponenEdit as $komponen): ?>
+                                        <div class="row g-2 komponen-baris">
+                                            <div class="col-md-5">
+                                                <input type="text" name="komponen_nama[]" class="form-control form-control-sm" maxlength="160" placeholder="Nama komponen" value="<?= htmlspecialchars((string) $komponen['nama']) ?>">
+                                            </div>
+                                            <div class="col-md-3">
+                                                <select name="komponen_status[]" class="form-select form-select-sm">
+                                                    <?php foreach (inventaris_barang_status_options() as $opt): ?>
+                                                        <option value="<?= htmlspecialchars($opt) ?>"<?= (string) $komponen['status'] === $opt ? ' selected' : '' ?>><?= htmlspecialchars($opt) ?></option>
+                                                    <?php endforeach; ?>
+                                                </select>
+                                            </div>
+                                            <div class="col-md-3">
+                                                <input type="text" name="komponen_catatan[]" class="form-control form-control-sm" maxlength="255" placeholder="Catatan" value="<?= htmlspecialchars((string) ($komponen['catatan'] ?? '')) ?>">
+                                            </div>
+                                            <div class="col-md-1">
+                                                <button type="button" class="btn btn-sm btn-outline-danger w-100 hapus-komponen">Hapus</button>
+                                            </div>
+                                        </div>
+                                    <?php endforeach; ?>
+                                </div>
+                            </div>
+                            <div class="col-12">
+                                <input type="hidden" name="is_aktif" value="0">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="is_aktif" value="1" id="is_aktif"<?= !is_array($edit) || (int) ($edit['is_aktif'] ?? 1) === 1 ? ' checked' : '' ?>>
+                                    <label class="form-check-label" for="is_aktif">Barang aktif</label>
+                                </div>
                             </div>
                         </div>
-                    <?php endforeach; ?>
-                </div>
-            </div>
-            <div class="col-12">
-                <input type="hidden" name="is_aktif" value="0">
-                <div class="form-check">
-                    <input class="form-check-input" type="checkbox" name="is_aktif" value="1" id="is_aktif"<?= !is_array($edit) || (int) ($edit['is_aktif'] ?? 1) === 1 ? ' checked' : '' ?>>
-                    <label class="form-check-label" for="is_aktif">Barang aktif</label>
+                    </div>
                 </div>
             </div>
             <div class="col-12">
@@ -365,6 +440,8 @@ require_once __DIR__ . '/../includes/header.php';
                         <?php
                         $rowId = (int) $row['id'];
                         $editHref = app_href('/inventaris/index.php') . '?' . http_build_query($qsKeep + ['edit' => $rowId]);
+                        $bolehTambahKomponen = trim((string) ($row['kode_induk'] ?? '')) === '';
+                        $komponenHref = app_href('/inventaris/index.php') . '?' . http_build_query($qsKeep + ['induk_id' => $rowId]);
                         ?>
                         <tr>
                             <td><input type="checkbox" name="ids[]" value="<?= $rowId ?>" form="form-cetak-label" class="pilih-barang" aria-label="Pilih <?= htmlspecialchars((string) $row['nama']) ?>"></td>
@@ -392,8 +469,11 @@ require_once __DIR__ . '/../includes/header.php';
                                     <div class="small text-muted"><?= htmlspecialchars(app_format_tanggal_id((string) $row['tanggal_cek'])) ?></div>
                                 <?php endif; ?>
                             </td>
-                            <td class="text-end text-nowrap">
+                            <td class="text-end">
                                 <a class="btn btn-sm btn-outline-secondary" href="<?= htmlspecialchars(app_href('/inventaris/label.php?id=' . $rowId)) ?>">Stiker</a>
+                                <?php if ($bolehTambahKomponen): ?>
+                                    <a class="btn btn-sm btn-outline-success" href="<?= htmlspecialchars($komponenHref) ?>">+ Komponen</a>
+                                <?php endif; ?>
                                 <a class="btn btn-sm btn-outline-primary" href="<?= htmlspecialchars($editHref) ?>">Ubah</a>
                                 <form method="post" class="d-inline" onsubmit="return confirm('Hapus barang ini beserta riwayat pengecekannya?');">
                                     <input type="hidden" name="action" value="delete">

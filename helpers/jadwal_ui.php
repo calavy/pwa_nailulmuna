@@ -1086,6 +1086,163 @@ function jadwal_kelompokkan_taalim_per_tingkatan_satu_hari(array $items, array $
 }
 
 /**
+ * Nama dasar tingkatan untuk mendeteksi judul kembar di kartu mingguan.
+ * Hanya untuk tampilan; tidak mengubah kunci grup.
+ */
+function jadwal_tingkatan_nama_dasar_tampilan(string $nama): string
+{
+    $nama = trim($nama);
+    $stripped = preg_replace('/\(\s*putri\s*\)/iu', ' ', $nama);
+    if (!is_string($stripped)) {
+        $stripped = $nama;
+    }
+    $stripped = preg_replace('/\s+/u', ' ', $stripped);
+    if (!is_string($stripped)) {
+        $stripped = $nama;
+    }
+    $stripped = trim($stripped);
+    if (function_exists('mb_strtolower')) {
+        return mb_strtolower($stripped, 'UTF-8');
+    }
+
+    return strtolower($stripped);
+}
+
+/**
+ * Apakah nama tingkatan kelompok Putri. Memakai helper Jama'ah bila sudah dimuat.
+ */
+function jadwal_tingkatan_tampilan_is_putri(string $nama): bool
+{
+    if (function_exists('jadwal_tingkatan_is_putri')) {
+        return jadwal_tingkatan_is_putri($nama);
+    }
+
+    return preg_match('/\(\s*putri\s*\)/iu', trim($nama)) === 1;
+}
+
+/**
+ * Ringkas nilai unik dari slot grup untuk sub-label tampilan.
+ *
+ * @param list<array<string,mixed>> $items
+ */
+function jadwal_grup_nilai_unik_tampilan(array $items, string $field): string
+{
+    $vals = [];
+    foreach ($items as $row) {
+        if (!is_array($row)) {
+            continue;
+        }
+        $v = trim((string) ($row[$field] ?? ''));
+        if ($v === '' || $v === '-') {
+            continue;
+        }
+        $vals[$v] = true;
+    }
+    $list = array_keys($vals);
+    if ($list === []) {
+        return '';
+    }
+    if (count($list) === 1) {
+        return $list[0];
+    }
+
+    return $list[0] . ' +' . (count($list) - 1);
+}
+
+/**
+ * Pembeda singkat dari data slot jika label Putra/Putri masih kembar.
+ *
+ * @param list<array<string,mixed>> $items
+ * @param list<list<array<string,mixed>>> $otherGroups
+ */
+function jadwal_tingkatan_pembeda_slot(array $items, array $otherGroups): string
+{
+    foreach (['nama_kegiatan', 'nama_pembimbing', 'tempat'] as $field) {
+        $mine = jadwal_grup_nilai_unik_tampilan($items, $field);
+        if ($mine === '') {
+            continue;
+        }
+        $beda = false;
+        foreach ($otherGroups as $otherItems) {
+            if (!is_array($otherItems)) {
+                continue;
+            }
+            if (jadwal_grup_nilai_unik_tampilan($otherItems, $field) !== $mine) {
+                $beda = true;
+                break;
+            }
+        }
+        if ($beda) {
+            return $mine;
+        }
+    }
+
+    return '';
+}
+
+/**
+ * Label tampilan kartu mingguan Ta'lim. Tidak mengubah kunci grup atau data slot.
+ *
+ * @param array<string, list<array<string,mixed>>> $groupsHari
+ * @return array{title:string,note:string}
+ */
+function jadwal_tingkatan_label_mingguan(string $nama, array $groupsHari): array
+{
+    $nama = trim($nama);
+    if ($nama === '') {
+        $nama = '—';
+    }
+    $title = $nama;
+    $note = '';
+    $base = jadwal_tingkatan_nama_dasar_tampilan($nama);
+    $siblings = [];
+    foreach ($groupsHari as $groupName => $groupItems) {
+        $groupName = (string) $groupName;
+        if (jadwal_tingkatan_nama_dasar_tampilan($groupName) === $base) {
+            $siblings[$groupName] = is_array($groupItems) ? $groupItems : [];
+        }
+    }
+
+    $skipKelompok = $nama === '—' || strcasecmp($nama, 'Semua Tingkatan') === 0;
+    if (count($siblings) > 1 && !$skipKelompok) {
+        $note = jadwal_tingkatan_tampilan_is_putri($nama) ? '(Putri)' : '(Putra)';
+    }
+
+    if (count($siblings) > 1) {
+        $combo = [];
+        foreach (array_keys($siblings) as $sibName) {
+            $sibTitle = trim((string) $sibName);
+            if ($sibTitle === '') {
+                $sibTitle = '—';
+            }
+            $sibSkip = $sibTitle === '—' || strcasecmp($sibTitle, 'Semua Tingkatan') === 0;
+            $sibNote = '';
+            if (!$sibSkip) {
+                $sibNote = jadwal_tingkatan_tampilan_is_putri($sibTitle) ? '(Putri)' : '(Putra)';
+            }
+            $comboKey = function_exists('mb_strtolower')
+                ? mb_strtolower($sibTitle . ' ' . $sibNote, 'UTF-8')
+                : strtolower($sibTitle . ' ' . $sibNote);
+            $combo[$sibName] = $comboKey;
+        }
+        if (count(array_unique(array_values($combo))) < count($combo)) {
+            $others = [];
+            foreach ($siblings as $sibName => $sibItems) {
+                if ((string) $sibName !== $nama) {
+                    $others[] = $sibItems;
+                }
+            }
+            $sub = jadwal_tingkatan_pembeda_slot($siblings[$nama] ?? [], $others);
+            if ($sub !== '') {
+                $note = $note !== '' ? ($note . ' · ' . $sub) : $sub;
+            }
+        }
+    }
+
+    return ['title' => $title, 'note' => $note];
+}
+
+/**
  * @param list<array<string,mixed>> $items
  * @return array<string,list<array<string,mixed>>>
  */

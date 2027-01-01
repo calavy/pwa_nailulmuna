@@ -68,8 +68,14 @@ $todayCol = (int) date('N');
         <?php endforeach; ?>
     </div>
     <?php require __DIR__ . '/jadwal_hari_tabs.php'; ?>
+    <?php if ($viewKat === 'taalim'): ?>
+    <p class="small text-muted mt-2 mb-0 jadwal-kat-hint">
+        Klik nama tingkatan untuk melihat &amp; mengedit slot jam. Angka di kanan = jumlah slot pada hari tersebut.
+    </p>
+    <?php else: ?>
     <p class="small text-muted mt-2 mb-0 d-none d-lg-block jadwal-kat-hint">
         <i class="fa-solid fa-hand-pointer me-1"></i>
-        Ketuk grup <?= $viewKat === 'jamaah' ? "Jama'ah (kegiatan)" : 'Ta\'lim (tingkatan)' ?> untuk melihat slot.
+        Ketuk grup Jama'ah (kegiatan) untuk melihat slot.
     </p>
+    <?php endif; ?>
 <?php endif; ?>

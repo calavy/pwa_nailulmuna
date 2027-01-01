@@ -4673,6 +4673,22 @@ html {
 .jadwal-jamaah-fold__count {
     font-size: 0.65rem;
     font-weight: 700;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.jadwal-kat-grup__note {
+    display: inline-block;
+    margin-left: 0.15rem;
+    padding: 0.04rem 0.32rem;
+    border-radius: 999px;
+    border: 1px solid rgba(13, 148, 136, 0.35);
+    background: rgba(255, 255, 255, 0.72);
+    font-size: 0.62rem;
+    font-weight: 700;
+    color: #0f766e;
+    white-space: nowrap;
+    vertical-align: middle;
 }
 
 .jadwal-kat-grup__body,
@@ -5309,6 +5325,11 @@ html {
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
+}
+
+.jadwal-legend__hint {
+    flex: 1 1 100%;
+    align-items: flex-start;
 }
 
 [data-theme="dark"] .jadwal-legend {

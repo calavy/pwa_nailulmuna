@@ -25,6 +25,7 @@ $title = trim((string) ($title ?? '—'));
 if ($title === '') {
     $title = '—';
 }
+$titleNote = trim((string) ($titleNote ?? ''));
 $slotCount = (int) ($slotCount ?? count($items ?? []));
 $open = !empty($open);
 $bodyMode = ($bodyMode ?? 'cards') === 'table' ? 'table' : 'cards';
@@ -39,7 +40,7 @@ $tableWrapClass = trim((string) ($tableWrapClass ?? 'table-responsive'));
 $tableClass = trim((string) ($tableClass ?? 'table table-sm table-striped table-hover align-middle mb-0 jadwal-tabel-ringkas jadwal-kat-grup__table'));
 
 $dotClass = $variant === 'jamaah' ? 'jadwal-kat-dot--jamaah' : 'jadwal-kat-dot--taalim';
-$countLabel = $bodyMode === 'table' ? ((string) $slotCount . ' slot') : (string) $slotCount;
+$countLabel = (string) $slotCount . ' slot';
 $extraClass = trim((string) ($katGrupExtraClass ?? ''));
 $detailsClass = 'jadwal-kat-grup jadwal-kat-grup--' . $variant . ' jadwal-jamaah-fold'
     . ($bodyMode === 'table' ? ' jadwal-kat-grup--table jadwal-jamaah-fold--tabel' : '')
@@ -49,8 +50,8 @@ $detailsClass = 'jadwal-kat-grup jadwal-kat-grup--' . $variant . ' jadwal-jamaah
     <summary class="jadwal-kat-grup__summary jadwal-jamaah-fold__summary">
         <span class="jadwal-kat-grup__chev jadwal-jamaah-fold__chev" aria-hidden="true"></span>
         <span class="jadwal-kat-dot <?= htmlspecialchars($dotClass) ?>" aria-hidden="true"></span>
-        <span class="jadwal-kat-grup__name jadwal-jamaah-fold__name"><?= htmlspecialchars($title) ?></span>
-        <span class="badge rounded-pill text-bg-light border jadwal-kat-grup__count jadwal-jamaah-fold__count"><?= htmlspecialchars($countLabel) ?></span>
+        <span class="jadwal-kat-grup__name jadwal-jamaah-fold__name"><?= htmlspecialchars($title) ?><?php if ($titleNote !== ''): ?> <span class="jadwal-kat-grup__note"><?= htmlspecialchars($titleNote) ?></span><?php endif; ?></span>
+        <span class="badge rounded-pill text-bg-light border jadwal-kat-grup__count jadwal-jamaah-fold__count" title="Jumlah slot jadwal"><?= htmlspecialchars($countLabel) ?></span>
     </summary>
     <div class="jadwal-kat-grup__body jadwal-jamaah-fold__body<?= $bodyMode === 'table' ? ' jadwal-kat-grup__body--table jadwal-jamaah-fold__body--tabel' : '' ?>">
         <?php if ($bodyMode === 'cards'): ?>

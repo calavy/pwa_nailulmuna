@@ -37,6 +37,11 @@ $dotClass = $viewKat === 'jamaah' ? 'jadwal-kat-dot--jamaah' : 'jadwal-kat-dot--
         <span class="jadwal-legend__item text-muted">
             <i class="fa-solid fa-clock me-1"></i>Format 24 jam
         </span>
+        <?php if ($viewKat === 'taalim'): ?>
+        <span class="jadwal-legend__item text-muted jadwal-legend__hint">
+            Klik nama tingkatan untuk melihat &amp; mengedit slot jam. Angka di kanan = jumlah slot pada hari tersebut.
+        </span>
+        <?php endif; ?>
         <?php if ($viewKat === 'jamaah'): ?>
         <span class="jadwal-legend__item text-muted d-none d-md-inline">
             <i class="fa-solid fa-repeat me-1"></i>Jadwal harian = tampil Senin–Minggu
