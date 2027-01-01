@@ -7,6 +7,7 @@ require_once __DIR__ . '/../helpers/rekap_periode.php';
 require_once __DIR__ . '/../helpers/hijri_kalender.php';
 require_once __DIR__ . '/../helpers/presensi_jadwal.php';
 require_once __DIR__ . '/../helpers/rekap_keaktifan.php';
+require_once __DIR__ . '/../helpers/penilaian_kehadiran_kredit.php';
 require_once __DIR__ . '/../helpers/pondok_cetak.php';
 
 $rekapKeaktifanPagePath = (string) ($rekapKeaktifanBasePath ?? '/rekap/santri_bagus.php');
@@ -74,8 +75,51 @@ if ($santriId > 0) {
 $goodMax = (int) app_setting($pdo, 'kategori_baik_max', '1');
 $mediumMax = (int) app_setting($pdo, 'kategori_sedang_max', '3');
 $ranked = rekap_keaktifan_build_per_santri($rawRows, $goodMax, $mediumMax);
+$bobotKredit = penilaian_kehadiran_kredit_bobot($pdo);
+foreach ($ranked as $idx => $row) {
+    $row = penilaian_kehadiran_kredit_apply_to_stats($row, $bobotKredit);
+    $nHari = (int) ($row['total'] ?? 0);
+    $row['kategori'] = $nHari > 0
+        ? penilaian_kehadiran_predikat((float) ($row['persen_kredit'] ?? 0))
+        : '';
+    $ranked[$idx] = $row;
+}
+usort($ranked, static function (array $a, array $b): int {
+    $cmp = ((float) ($b['persen_kredit'] ?? 0)) <=> ((float) ($a['persen_kredit'] ?? 0));
+    if ($cmp !== 0) {
+        return $cmp;
+    }
+    $cmpAlpa = ((int) ($a['alpa'] ?? 0)) <=> ((int) ($b['alpa'] ?? 0));
+    if ($cmpAlpa !== 0) {
+        return $cmpAlpa;
+    }
+
+    return strcmp((string) ($a['nama_santri'] ?? ''), (string) ($b['nama_santri'] ?? ''));
+});
 $byKegiatan = rekap_keaktifan_build_per_kegiatan($rawRows);
 $byTingkatan = rekap_keaktifan_build_per_tingkatan($ranked);
+$kreditBySantriId = [];
+foreach ($ranked as $row) {
+    $kreditBySantriId[(int) ($row['santri_id'] ?? 0)] = $row;
+}
+foreach ($byTingkatan as $tg => $data) {
+    $data = penilaian_kehadiran_kredit_apply_to_stats($data, $bobotKredit);
+    foreach (($data['santri_by_kategori'] ?? []) as $kat => $santriKat) {
+        if (!is_array($santriKat)) {
+            continue;
+        }
+        foreach ($santriKat as $sIdx => $sRow) {
+            $sid = (int) ($sRow['santri_id'] ?? 0);
+            if (!isset($kreditBySantriId[$sid])) {
+                continue;
+            }
+            $santriKat[$sIdx]['persen_kredit'] = $kreditBySantriId[$sid]['persen_kredit'];
+            $santriKat[$sIdx]['kategori'] = $kreditBySantriId[$sid]['kategori'];
+        }
+        $data['santri_by_kategori'][$kat] = $santriKat;
+    }
+    $byTingkatan[$tg] = $data;
+}
 
 $byTingkatanChart = $byTingkatan;
 $tingkatanKategoriPersen = rekap_keaktifan_kategori_persen_per_tingkatan($byTingkatanChart);
@@ -110,7 +154,7 @@ $totalAlpa = array_sum(array_column($ranked, 'alpa'));
 $totalTelat = array_sum(array_column($ranked, 'telat'));
 $totalPresensi = array_sum(array_column($ranked, 'total'));
 $rataHadir = $totalSantriRekap > 0
-    ? round(array_sum(array_column($ranked, 'persen_hadir')) / $totalSantriRekap, 1)
+    ? round(array_sum(array_column($ranked, 'persen_kredit')) / $totalSantriRekap, 1)
     : 0;
 
 $cakupanLabel = 'Semua Santri';
@@ -321,7 +365,7 @@ require_once __DIR__ . '/../includes/header.php';
             <span class="badge text-bg-kurang">Kurang: 21–40%</span>
             <span class="badge text-bg-danger">Buruk: ≤ 20%</span>
         </div>
-        <p class="small text-muted mb-0 mt-2"><?= htmlspecialchars(penilaian_kehadiran_rumus_absensi($pdo)) ?>. N.HARI = jumlah slot kegiatan terhitung. % kehadiran = ABSENSI ÷ N.HARI. HADIR lewat batas telat dihitung Telat (kecuali saklar Telat dihitung Hadir aktif).</p>
+        <p class="small text-muted mb-0 mt-2"><?= htmlspecialchars(penilaian_kehadiran_kredit_rumus($pdo)) ?>. N.HARI = jumlah slot kegiatan terhitung. Predikat dihitung dari persen kredit. HADIR lewat batas telat dihitung Telat (kecuali saklar Telat dihitung Hadir aktif). Rekap per kegiatan tetap memakai Hadir ÷ Total.</p>
     </div>
 </div>
 
@@ -496,9 +540,9 @@ require_once __DIR__ . '/../includes/header.php';
                             </div>
                             <div class="row g-3 align-items-center mb-3">
                                 <div class="col-auto">
-                                    <div class="keaktifan-ring" style="--pct: <?= min(100, max(0, (float) $row['persen_hadir'])) ?>;">
+                                    <div class="keaktifan-ring" style="--pct: <?= min(100, max(0, (float) ($row['persen_kredit'] ?? 0))) ?>;">
                                         <div class="keaktifan-ring-inner">
-                                            <span class="keaktifan-ring-value"><?= htmlspecialchars((string) $row['persen_hadir']) ?>%</span>
+                                            <span class="keaktifan-ring-value"><?= htmlspecialchars((string) ($row['persen_kredit'] ?? 0)) ?>%</span>
                                             <span class="keaktifan-ring-label">Hadir</span>
                                         </div>
                                     </div>
@@ -671,7 +715,7 @@ require_once __DIR__ . '/../includes/header.php';
                                 <td class="text-center"><?= (int) $data['izin'] ?></td>
                                 <td class="text-center"><?= (int) $data['sakit'] ?></td>
                                 <td class="text-center"><?= (int) $data['total'] ?></td>
-                                <td class="text-center"><?= htmlspecialchars((string) $data['persen_hadir']) ?>%</td>
+                                <td class="text-center"><?= htmlspecialchars((string) ($data['persen_kredit'] ?? 0)) ?>%</td>
                                 <?php foreach (rekap_keaktifan_kategori_urutan() as $katKey): ?>
                                     <td class="text-center fw-semibold"><?= (int) ($data['kategori'][$katKey] ?? 0) ?></td>
                                 <?php endforeach; ?>
@@ -765,7 +809,7 @@ require_once __DIR__ . '/../includes/header.php';
                             <td class="text-center"><?= (int) $row['izin'] ?></td>
                             <td class="text-center"><?= (int) $row['sakit'] ?></td>
                             <td class="text-center"><?= (int) $row['total'] ?></td>
-                            <td class="text-center"><?= htmlspecialchars((string) $row['persen_hadir']) ?>%</td>
+                            <td class="text-center"><?= htmlspecialchars((string) ($row['persen_kredit'] ?? 0)) ?>%</td>
                             <td><span class="badge text-bg-<?= htmlspecialchars($badge) ?>"><?= htmlspecialchars((string) $row['kategori']) ?></span></td>
                             <td class="print-controls">
                                 <a href="<?= htmlspecialchars($buildQuery(['santri_id' => (int) $row['santri_id'], 'tampilan' => 'santri'])) ?>" class="btn btn-sm btn-outline-primary">Kartu</a>

@@ -51,7 +51,7 @@ if (!isset($buildQuery) || !is_callable($buildQuery)) {
                         <td class="text-center"><?= (int) $sRow['izin'] ?></td>
                         <td class="text-center"><?= (int) $sRow['sakit'] ?></td>
                         <td class="text-center"><?= (int) $sRow['total'] ?></td>
-                        <td class="text-center"><?= htmlspecialchars((string) $sRow['persen_hadir']) ?>%</td>
+                        <td class="text-center"><?= htmlspecialchars((string) ($sRow['persen_kredit'] ?? $sRow['persen_hadir'])) ?>%</td>
                         <td class="print-controls">
                             <a href="<?= htmlspecialchars($buildQuery(['santri_id' => (int) $sRow['santri_id'], 'tampilan' => 'santri', 'tingkatan' => $tg])) ?>" class="btn btn-sm btn-outline-primary">Kartu</a>
                         </td>
