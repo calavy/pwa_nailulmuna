@@ -70,6 +70,8 @@ if ($modeRiwayat && $santriTarget !== null) {
         $periodeLabel = 'Seluruh riwayat ' . $startDate . ' s.d. ' . $endDate;
     }
 }
+$tanggalBatasData = penilaian_kehadiran_kredit_tanggal_batas_data($pdo, (string) $endDate);
+$tanggalBatasDataLabel = $tanggalBatasData !== '' ? app_format_tanggal_id($tanggalBatasData) : '—';
 
 $hasilValidasi = null;
 $validasiKegiatan = null;
@@ -168,6 +170,8 @@ if ($eksporSemua) {
                 $sumberSantriEkspor[] = $rowSemua;
             }
             $periodeEkspor = 'Seluruh riwayat ' . $rentangSemua[0] . ' s.d. ' . $rentangSemua[1];
+            $tanggalBatasData = penilaian_kehadiran_kredit_tanggal_batas_data($pdo, (string) $rentangSemua[1]);
+            $tanggalBatasDataLabel = $tanggalBatasData !== '' ? app_format_tanggal_id($tanggalBatasData) : '—';
         }
     } else {
         $sumberSantriEkspor = $ranked;
@@ -185,6 +189,7 @@ foreach ($sumberSantriEkspor as $santriEkspor) {
             'nis' => $nisBaris,
             'nama' => (string) ($santriEkspor['nama_santri'] ?? ''),
             'periode' => $periodeEkspor,
+            'tanggal_batas_data' => $tanggalBatasDataLabel,
             'kegiatan' => $labelKg,
             'hadir' => $kgEkspor !== null ? (int) ($kgEkspor['hadir'] ?? 0) : 0,
             'alpa' => $kgEkspor !== null ? (int) ($kgEkspor['alpa'] ?? 0) : 0,
@@ -200,7 +205,7 @@ if (trim((string) ($_GET['export'] ?? '')) === 'csv') {
     header('Content-Disposition: attachment; filename="' . $namaFileCsv . '"');
     echo "\xEF\xBB\xBF";
     $out = fopen('php://output', 'w');
-    fputcsv($out, ['No', 'NIS', 'Nama Santri', 'Periode', 'Kegiatan', 'H', 'A', 'N.HARI', 'Persen (%)'], ';');
+    fputcsv($out, ['No', 'NIS', 'Nama Santri', 'Periode', 'Tanggal batas data', 'Kegiatan', 'H', 'A', 'N.HARI', 'Persen (%)'], ';');
     $no = 1;
     foreach ($barisEkspor as $baris) {
         fputcsv($out, [
@@ -208,6 +213,7 @@ if (trim((string) ($_GET['export'] ?? '')) === 'csv') {
             $baris['nis'],
             $baris['nama'],
             $baris['periode'],
+            $baris['tanggal_batas_data'],
             $baris['kegiatan'],
             $baris['hadir'],
             $baris['alpa'],
@@ -252,6 +258,7 @@ require_once __DIR__ . '/../includes/header.php';
     <h1 class="h4 mb-1">Uji persentase kredit kehadiran</h1>
     <div>Santri: <?= htmlspecialchars($labelSantriCetak) ?></div>
     <div>Periode: <?= htmlspecialchars($periodeEkspor) ?></div>
+    <div>Tanggal batas data: <?= htmlspecialchars($tanggalBatasDataLabel) ?></div>
     <div>Tanggal cetak: <?= htmlspecialchars($tanggalCetak) ?></div>
 </div>
 
@@ -259,6 +266,7 @@ require_once __DIR__ . '/../includes/header.php';
     <p class="page-intro-kicker mb-1"><a href="<?= htmlspecialchars(app_href('/settings/peraturan.php')) ?>">Pengaturan Peraturan</a></p>
     <h1 class="h4 mb-1">Uji coba persentase kehadiran (sistem kredit)</h1>
     <p class="text-muted mb-0 small">Mode preview. Rekap resmi, rekap PKPPS, dan rekap per kegiatan tidak diubah.</p>
+    <p class="text-muted mb-0 small">Tanggal batas data: <?= htmlspecialchars($tanggalBatasDataLabel) ?></p>
 </div>
 
 <div class="alert alert-warning small uji-kredit-no-print">
@@ -280,6 +288,7 @@ require_once __DIR__ . '/../includes/header.php';
                 <th>NIS</th>
                 <th>Nama Santri</th>
                 <th>Periode</th>
+                <th>Tanggal batas data</th>
                 <th>Kegiatan</th>
                 <th class="text-center">H</th>
                 <th class="text-center">A</th>
@@ -294,6 +303,7 @@ require_once __DIR__ . '/../includes/header.php';
                     <td><?= htmlspecialchars((string) $baris['nis']) ?></td>
                     <td><?= htmlspecialchars((string) $baris['nama']) ?></td>
                     <td><?= htmlspecialchars((string) $baris['periode']) ?></td>
+                    <td><?= htmlspecialchars((string) $baris['tanggal_batas_data']) ?></td>
                     <td><?= htmlspecialchars((string) $baris['kegiatan']) ?></td>
                     <td class="text-center"><?= (int) $baris['hadir'] ?></td>
                     <td class="text-center"><?= (int) $baris['alpa'] ?></td>
@@ -302,7 +312,7 @@ require_once __DIR__ . '/../includes/header.php';
                 </tr>
             <?php endforeach; ?>
             <?php if ($barisEkspor === []): ?>
-                <tr><td colspan="9" class="text-center text-muted">Tidak ada data untuk filter ini.</td></tr>
+                <tr><td colspan="10" class="text-center text-muted">Tidak ada data untuk filter ini.</td></tr>
             <?php endif; ?>
             </tbody>
         </table>
