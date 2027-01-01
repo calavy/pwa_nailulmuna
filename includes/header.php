@@ -499,6 +499,21 @@ if (!function_exists('render_app_sidebar_nav')) {
     <?php if ($pbPortalShell && isset($pbDashServerClockMs)): ?>
     <script>window.PONDOK_SERVER_CLOCK_MS = <?= (int) $pbDashServerClockMs ?>;</script>
     <?php endif; ?>
+    <style>
+    @media print {
+        header.app-topbar,
+        .app-topbar,
+        nav.app-hub-tabs,
+        .app-hub-tabs,
+        #pondok-offline-queue-panel,
+        .pondok-offline-queue-panel,
+        #pondok-offline-queue-toggle,
+        .pondok-offline-queue-btn {
+            display: none !important;
+            visibility: hidden !important;
+        }
+    }
+    </style>
 </head>
 <body<?= isset($bodyClass) && trim((string) $bodyClass) !== '' ? ' class="' . htmlspecialchars(trim((string) $bodyClass)) . ' app-body-shell' . $bodyClassExtra . '"' : ' class="app-body-shell' . $bodyClassExtra . '"' ?>>
 <?php require __DIR__ . '/partials/latihan_banner.php'; ?>
@@ -520,7 +535,7 @@ if (!function_exists('render_app_sidebar_nav')) {
         <?php if ($pbPortalShell): ?>
         <?php require __DIR__ . '/partials/app_topbar_pembimbing.php'; ?>
         <?php else: ?>
-        <header class="app-topbar">
+        <header class="app-topbar no-print">
             <div class="app-topbar-inner">
                 <div class="app-topbar-left">
                     <?php if (!$hideAppSidebar): ?>
