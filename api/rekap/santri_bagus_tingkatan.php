@@ -8,6 +8,7 @@ require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../helpers/app.php';
 require_once __DIR__ . '/../../helpers/rekap_periode.php';
 require_once __DIR__ . '/../../helpers/rekap_keaktifan.php';
+require_once __DIR__ . '/../../helpers/penilaian_kehadiran_kredit.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: private, max-age=30');
@@ -31,18 +32,50 @@ $periode = rekap_resolve_periode($pdo, $_GET);
 $kegiatanId = (int) ($_GET['kegiatan_id'] ?? 0);
 $goodMax = (int) app_setting($pdo, 'kategori_baik_max', '1');
 $mediumMax = (int) app_setting($pdo, 'kategori_sedang_max', '3');
-$forceRefresh = isset($_GET['refresh']) && (string) $_GET['refresh'] === '1';
 
-$byTingkatan = rekap_keaktifan_by_tingkatan_for_periode(
+rekap_keaktifan_prepare_periode_presensi($pdo, (string) $periode['start_date'], (string) $periode['end_date']);
+$rawRows = rekap_keaktifan_fetch_eligible_rows(
     $pdo,
     (string) $periode['start_date'],
     (string) $periode['end_date'],
-    $goodMax,
-    $mediumMax,
+    [],
     $kegiatanId,
-    $periode['kalender_hijriyah_key'] ?? null,
-    $forceRefresh
+    false,
+    $periode['kalender_hijriyah_key'] ?? null
 );
+$ranked = rekap_keaktifan_build_per_santri($rawRows, $goodMax, $mediumMax);
+$bobotKredit = penilaian_kehadiran_kredit_bobot($pdo);
+foreach ($ranked as $idx => $row) {
+    $row = penilaian_kehadiran_kredit_apply_to_stats($row, $bobotKredit);
+    $nHari = (int) ($row['total'] ?? 0);
+    $row['kategori'] = $nHari > 0
+        ? penilaian_kehadiran_predikat((float) ($row['persen_kredit'] ?? 0))
+        : '';
+    $ranked[$idx] = $row;
+}
+$byTingkatan = rekap_keaktifan_build_per_tingkatan($ranked);
+$kreditBySantriId = [];
+foreach ($ranked as $row) {
+    $kreditBySantriId[(int) ($row['santri_id'] ?? 0)] = $row;
+}
+foreach ($byTingkatan as $tgKey => $tgData) {
+    $tgData = penilaian_kehadiran_kredit_apply_to_stats($tgData, $bobotKredit);
+    foreach (($tgData['santri_by_kategori'] ?? []) as $kat => $santriKat) {
+        if (!is_array($santriKat)) {
+            continue;
+        }
+        foreach ($santriKat as $sIdx => $sRow) {
+            $sid = (int) ($sRow['santri_id'] ?? 0);
+            if (!isset($kreditBySantriId[$sid])) {
+                continue;
+            }
+            $santriKat[$sIdx]['persen_kredit'] = $kreditBySantriId[$sid]['persen_kredit'];
+            $santriKat[$sIdx]['kategori'] = $kreditBySantriId[$sid]['kategori'];
+        }
+        $tgData['santri_by_kategori'][$kat] = $santriKat;
+    }
+    $byTingkatan[$tgKey] = $tgData;
+}
 
 $data = null;
 foreach ($byTingkatan as $tg => $row) {
