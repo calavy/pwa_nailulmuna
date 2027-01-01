@@ -11,7 +11,11 @@ require_once __DIR__ . '/../helpers/rekap_keaktifan.php';
 require_once __DIR__ . '/../helpers/penilaian_kehadiran_kredit.php';
 require_once __DIR__ . '/../helpers/santri_list_sort.php';
 
-require_roles(['admin', 'pengurus', 'petugas_absensi']);
+require_login();
+if (!is_super_admin()) {
+    header('Location: ' . app_href('/rekap/santri_bagus.php'));
+    exit;
+}
 ensure_pondok_settings_defaults($pdo);
 
 if (!table_exists($pdo, 'presensi')) {
@@ -69,7 +73,6 @@ if ($modeRiwayat && $santriTarget !== null) {
 
 $hasilValidasi = null;
 $validasiKegiatan = null;
-$cekEkspektasiHafidz = $targetDitemukan && $nisTarget === penilaian_kehadiran_kredit_nis_target();
 if ($santriTarget !== null) {
     $hasilValidasi = $modeRiwayat
         ? penilaian_kehadiran_kredit_hitung_santri_riwayat($pdo, $santriTarget, $bobotKredit)
@@ -122,10 +125,6 @@ foreach ($byKegiatan as $namaKg => $kg) {
 
 $eksporSemua = $nisCari === '' && $santriId <= 0;
 $periodeEkspor = $modeRiwayat ? ('Seluruh riwayat ' . $startDate . ' s.d. ' . $endDate) : $periodeLabel;
-$modeRajab1448 = !$modeRiwayat
-    && (string) ($periode['mode'] ?? '') === 'hijriyah'
-    && (int) ($periode['month'] ?? 0) === 7
-    && (int) ($periode['year'] ?? 0) === 1448;
 $kunciPeriodeFile = $modeRiwayat
     ? 'riwayat'
     : (((string) ($periode['mode'] ?? '') === 'masehi' ? 'masehi-' : '')
@@ -182,16 +181,6 @@ foreach ($sumberSantriEkspor as $santriEkspor) {
     foreach (['pesolatan' => 'Pesolatan', 'juz_amma' => "Juz 'Amma"] as $kunciKg => $labelKg) {
         $kgEkspor = $ambilKegiatanEkspor($perKg, $kunciKg);
         $nisBaris = (string) ($santriEkspor['nis'] ?? '');
-        $statusTarget = '';
-        if ($nisBaris === penilaian_kehadiran_kredit_nis_target() && $modeRajab1448) {
-            if ($kgEkspor === null) {
-                $statusTarget = 'kegiatan tidak ditemukan';
-            } elseif ($kunciKg === 'pesolatan') {
-                $statusTarget = abs(((float) ($kgEkspor['persen_kredit'] ?? 0)) - 85.7) <= 0.1 ? 'lulus' : 'belum cocok';
-            } else {
-                $statusTarget = abs(((float) ($kgEkspor['persen_kredit'] ?? 0)) - 100.0) <= 0.1 ? 'lulus' : 'belum cocok';
-            }
-        }
         $barisEkspor[] = [
             'nis' => $nisBaris,
             'nama' => (string) ($santriEkspor['nama_santri'] ?? ''),
@@ -201,7 +190,6 @@ foreach ($sumberSantriEkspor as $santriEkspor) {
             'alpa' => $kgEkspor !== null ? (int) ($kgEkspor['alpa'] ?? 0) : 0,
             'n_hari' => $kgEkspor !== null ? (int) ($kgEkspor['total'] ?? 0) : 0,
             'persen' => $kgEkspor !== null ? (float) ($kgEkspor['persen_kredit'] ?? 0) : 0.0,
-            'status' => $statusTarget,
             'ada' => $kgEkspor !== null,
         ];
     }
@@ -212,7 +200,7 @@ if (trim((string) ($_GET['export'] ?? '')) === 'csv') {
     header('Content-Disposition: attachment; filename="' . $namaFileCsv . '"');
     echo "\xEF\xBB\xBF";
     $out = fopen('php://output', 'w');
-    fputcsv($out, ['No', 'NIS', 'Nama Santri', 'Periode', 'Kegiatan', 'H', 'A', 'N.HARI', 'Persen (%)', 'Status Target'], ';');
+    fputcsv($out, ['No', 'NIS', 'Nama Santri', 'Periode', 'Kegiatan', 'H', 'A', 'N.HARI', 'Persen (%)'], ';');
     $no = 1;
     foreach ($barisEkspor as $baris) {
         fputcsv($out, [
@@ -225,7 +213,6 @@ if (trim((string) ($_GET['export'] ?? '')) === 'csv') {
             $baris['alpa'],
             $baris['n_hari'],
             number_format((float) $baris['persen'], 1, ',', ''),
-            $baris['status'],
         ], ';');
         $no++;
     }
@@ -298,7 +285,6 @@ require_once __DIR__ . '/../includes/header.php';
                 <th class="text-center">A</th>
                 <th class="text-center">N.HARI</th>
                 <th class="text-center">Persen (%)</th>
-                <th>Status Target</th>
             </tr>
             </thead>
             <tbody>
@@ -313,11 +299,10 @@ require_once __DIR__ . '/../includes/header.php';
                     <td class="text-center"><?= (int) $baris['alpa'] ?></td>
                     <td class="text-center"><?= (int) $baris['n_hari'] ?></td>
                     <td class="text-center"><?= !empty($baris['ada']) ? htmlspecialchars(number_format((float) $baris['persen'], 1, ',', '.')) : '—' ?></td>
-                    <td><?= htmlspecialchars((string) $baris['status']) ?></td>
                 </tr>
             <?php endforeach; ?>
             <?php if ($barisEkspor === []): ?>
-                <tr><td colspan="10" class="text-center text-muted">Tidak ada data untuk filter ini.</td></tr>
+                <tr><td colspan="9" class="text-center text-muted">Tidak ada data untuk filter ini.</td></tr>
             <?php endif; ?>
             </tbody>
         </table>
@@ -384,13 +369,6 @@ require_once __DIR__ . '/../includes/header.php';
                     : "Juz 'Amma: kegiatan tidak ditemukan";
                 ?>
                 <p class="small mb-2"><?= htmlspecialchars($teksPesolatan . '; ' . $teksJuz) ?></p>
-                <?php if ($cekEkspektasiHafidz): ?>
-                    <p class="small text-muted mb-3">
-                        Target NIS 887:
-                        Pesolatan <?= !empty($validasiKegiatan['pesolatan_lulus']) ? 'lulus' : 'belum cocok' ?>
-                        · Juz 'Amma <?= !empty($validasiKegiatan['juz_amma_lulus']) ? 'lulus' : 'belum cocok' ?>.
-                    </p>
-                <?php endif; ?>
             <?php endif; ?>
             <div class="table-responsive">
                 <table class="table table-sm table-striped align-middle mb-0">
