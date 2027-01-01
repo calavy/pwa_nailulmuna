@@ -166,7 +166,7 @@ function app_hub_registry(): array
             'tabs' => [
                 ['path' => '/rekap/index.php', 'label' => 'Periode'],
                 ['path' => '/rekap/keaktifan_hari.php', 'label' => 'Harian'],
-                ['path' => '/yayasan/operasional.php', 'label' => 'Keaktifan bulanan'],
+                ['path' => '/rekap/santri_bagus.php', 'label' => 'Keaktifan Santri'],
                 ['path' => '/rekap/keaktivan_sdm.php', 'label' => 'SDM'],
                 ['path' => '/rekap/pembimbing_kehadiran.php', 'label' => 'Kehadiran pembimbing'],
                 ['path' => '/rekap/munawib.php', 'label' => 'Munawib'],

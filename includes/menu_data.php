@@ -363,6 +363,7 @@ return [
             ]],
             ['title' => 'Rekap', 'paths' => [
                 '/rekap/presensi.php',
+                '/rekap/santri_bagus.php',
             ]],
             ['title' => 'Poin & Keaktifan', 'paths' => [
                 '/poin/input.php',

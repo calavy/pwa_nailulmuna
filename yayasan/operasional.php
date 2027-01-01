@@ -85,26 +85,17 @@ require_once __DIR__ . '/../includes/header.php';
     <div class="row g-3">
         <?php if (!empty($kb['ready'])): ?>
         <div class="col-md-4">
-            <button
-                type="button"
-                class="card border-0 shadow-sm text-start w-100 h-100 yp-nav-card yp-nav-card--toggle<?= $kbPanelOpen ? '' : ' collapsed' ?>"
-                id="ypKeaktifanBulanToggle"
-                data-bs-toggle="collapse"
-                data-bs-target="#ypKeaktifanBulanPanel"
-                aria-expanded="<?= $kbPanelOpen ? 'true' : 'false' ?>"
-                aria-controls="ypKeaktifanBulanPanel"
-            >
+            <a class="card border-0 shadow-sm text-decoration-none h-100 yp-nav-card" href="<?= htmlspecialchars(app_href('/rekap/santri_bagus.php')) ?>">
                 <div class="card-body">
                     <i class="fa-solid fa-calendar-days text-info mb-2"></i>
                     <div class="fw-semibold text-dark">Rekap Keaktifan Bulanan</div>
-                    <div class="small text-muted">Bulan Hijriyah · ringkasan &amp; peringatan scan</div>
-                    <span class="badge text-bg-secondary mt-2" id="yp-kb-badge">Ketuk untuk muat rekap</span>
+                    <div class="small text-muted">Buka rekap resmi per santri, tingkatan, dan kegiatan</div>
                     <div class="small text-primary mt-2 yp-nav-card__hint">
-                        <i class="fa-solid fa-chevron-down me-1 yp-nav-card__chev" aria-hidden="true"></i>
-                        <span class="yp-nav-card__hint-text"><?= $kbPanelOpen ? 'Ketuk untuk tutup' : 'Ketuk untuk buka' ?></span>
+                        <i class="fa-solid fa-arrow-up-right-from-square me-1" aria-hidden="true"></i>
+                        <span class="yp-nav-card__hint-text">Buka Rekap Keaktifan Santri</span>
                     </div>
                 </div>
-            </button>
+            </a>
         </div>
         <?php endif; ?>
         <div class="col-md-4">
