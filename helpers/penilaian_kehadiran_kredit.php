@@ -263,6 +263,24 @@ function penilaian_kehadiran_kredit_rentang_presensi(PDO $pdo, int $santriId = 0
 }
 
 /**
+ * Tanggal batas data untuk tampilan rekap kredit.
+ * Memakai akhir rentang hitungan jika valid; jika tidak, MAX tanggal presensi
+ * dari penilaian_kehadiran_kredit_rentang_presensi(), sumber tanggal helper ini.
+ */
+function penilaian_kehadiran_kredit_tanggal_batas_data(PDO $pdo, ?string $endDate = null, int $santriId = 0): string
+{
+    if (is_string($endDate) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $endDate) === 1) {
+        return $endDate;
+    }
+    $rentang = penilaian_kehadiran_kredit_rentang_presensi($pdo, $santriId);
+    if ($rentang === null && $santriId > 0) {
+        $rentang = penilaian_kehadiran_kredit_rentang_presensi($pdo, 0);
+    }
+
+    return is_array($rentang) ? (string) $rentang[1] : '';
+}
+
+/**
  * Santri lokal yang punya presensi, untuk fallback uji.
  *
  * @return list<array{id:int,nis:string,nama_santri:string,tingkatan:string,jumlah:int}>

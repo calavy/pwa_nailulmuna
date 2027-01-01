@@ -28,6 +28,10 @@ $year = $periode['year'];
 $startDate = $periode['start_date'];
 $endDate = $periode['end_date'];
 $periodeLabel = $periode['label'];
+$tanggalBatasData = penilaian_kehadiran_kredit_tanggal_batas_data($pdo, (string) $endDate);
+$tanggalBatasDataLabel = $tanggalBatasData !== ''
+    ? date('d-m-Y', strtotime($tanggalBatasData) ?: time())
+    : '—';
 $tingkatan = trim((string) ($_GET['tingkatan'] ?? ''));
 $santriId = (int) ($_GET['santri_id'] ?? 0);
 $kegiatanId = (int) ($_GET['kegiatan_id'] ?? 0);
@@ -300,6 +304,7 @@ require_once __DIR__ . '/../includes/header.php';
 <div class="rekap-print-title">
     <h2>REKAP KEAKTIFAN SANTRI</h2>
     <p>Periode <?= htmlspecialchars($periodeLabel) ?></p>
+    <p>Tanggal batas data <?= htmlspecialchars($tanggalBatasDataLabel) ?></p>
 </div>
 
 <div class="rekap-print-info">
@@ -311,6 +316,10 @@ require_once __DIR__ . '/../includes/header.php';
         <tr>
             <td>Periode</td>
             <td>: <?= htmlspecialchars(date('d-m-Y', strtotime($startDate))) ?> s.d <?= htmlspecialchars(date('d-m-Y', strtotime($endDate))) ?></td>
+        </tr>
+        <tr>
+            <td>Tanggal batas data</td>
+            <td>: <?= htmlspecialchars($tanggalBatasDataLabel) ?></td>
         </tr>
         <tr>
             <td>Jumlah Santri</td>
@@ -352,6 +361,7 @@ require_once __DIR__ . '/../includes/header.php';
 
 <p class="text-muted small mb-3 rekap-keaktifan-meta">
     <?= htmlspecialchars($cakupanLabel) ?> · <?= htmlspecialchars(date('d-m-Y', strtotime($startDate))) ?> s.d. <?= htmlspecialchars(date('d-m-Y', strtotime($endDate))) ?>
+    · Tanggal batas data <?= htmlspecialchars($tanggalBatasDataLabel) ?>
     · <?= htmlspecialchars(rekap_keaktifan_rekap_footnote($pdo)) ?>
 </p>
 
